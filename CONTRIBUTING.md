@@ -49,9 +49,16 @@ flutter test
 | Workflow | Quand | Rôle |
 |---|---|---|
 | `CI` | chaque PR et push sur `main` | format, analyse, tests + couverture, build APK arm64, lint et audit sécurité des workflows (actionlint, zizmor), revue des dépendances |
-| `Titre de PR` | PR | vérifie le format Conventional Commits |
-| `Labels de PR` | PR | pose le label du type (`feat`, `fix`…) pour les notes de release |
-| `Release` | tag `vX.Y.Z` | APK + AAB signés, sommes SHA-256, attestation, GitHub Release |
+| `PR` | ouverture, édition, push d'une PR | vérifie le titre (Conventional Commits) puis pose le label du type pour les notes de release |
+| `Release` | tag `vX.Y.Z` sur un commit de `main` | APK + AAB signés, sommes SHA-256, attestation, GitHub Release |
+
+Sur une PR, les tests et le build Android ne tournent que si l'app est
+touchée (`lib/`, `test/`, `android/`, `web/`, `pubspec.*`…) : une PR de doc
+se valide en quelques secondes. Sur `main`, tout tourne à chaque merge.
+
+Checks requis pour merger : **`CI OK`** (agrège tous les jobs de `CI`) et
+**`Conventional Commits`**. L'APK de test de chaque PR est téléchargeable
+dans l'onglet *Actions* (7 jours).
 
 Dependabot ouvre des PR groupées pour les paquets pub (hebdomadaire), Gradle et
 les actions GitHub (mensuel).

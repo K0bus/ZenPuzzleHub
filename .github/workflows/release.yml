@@ -29,6 +29,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Seul un commit déjà sur main (donc passé par PR et CI) est publiable.
+      - name: Le tag pointe sur main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          status=$(gh api "repos/$GH_REPO/compare/main...$SHA" --jq .status)
+          case "$status" in
+            identical|behind) ;;
+            *) echo "::error::Le commit $SHA n'est pas sur main ($status)"; exit 1 ;;
+          esac
+
       - name: Version du tag = version du pubspec
         id: version
         env:
@@ -61,8 +74,10 @@ jobs:
       - name: Dépendances
         run: flutter pub get --enforce-lockfile
 
-      - name: Tests
-        run: flutter test
+      - name: Analyse et tests
+        run: |
+          flutter analyze --fatal-infos
+          flutter test
 
       - name: Keystore
         env:
