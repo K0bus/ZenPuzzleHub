@@ -1,0 +1,15 @@
+# Catégories des notes de release générées automatiquement (par label de PR).
+changelog:
+  exclude:
+    labels: [ignore-for-release]
+  categories:
+    - title: Nouveautés
+      labels: [feat, enhancement]
+    - title: Corrections
+      labels: [fix, bug]
+    - title: Performances
+      labels: [perf]
+    - title: Dépendances
+      labels: [dependencies]
+    - title: Autres changements
+      labels: ["*"]

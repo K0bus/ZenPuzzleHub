@@ -1,0 +1,22 @@
+name: Idée
+description: Proposer une amélioration, une variante ou un nouveau jeu
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: L'idée
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Pourquoi
+      description: Quel besoin ou quel plaisir de jeu cela apporte.
+  - type: checkboxes
+    id: values
+    attributes:
+      label: Esprit de l'app
+      options:
+        - label: Pas de publicité, de compte, de réseau ni de collecte de données
+          required: true

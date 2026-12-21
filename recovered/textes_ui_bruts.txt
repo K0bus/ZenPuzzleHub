@@ -1,0 +1,165 @@
+et:_step@195149556Ø à atteindre ici : une case plus grande que 
+revious@4220832ì ne laissent qu'une seule possibilité pour cette case.
+Pas de déduction directe. Marque une case dont tu es sûr (appui long), puis croise une ligne et une colonne.ÂProtectedJReference|setAsReleased
+ushLayerÀLes chiffres déjà présents dans 
+efaultBuilder@308099969àpackage:flutter/src/material/menu_bar_theme.dart4
+nit:_ids@139082469îpackage:material_color_utilities/contrast/contrast.dartØpackage:flutter/src/widgets/focus_scope.dart
+ixinApplication372&Animation&AnimationEagerListenerMixin&AnimationLocalListenersMixin@18353248îpackage:flutter/src/animation/animation_controller.dart
+heater@159319124êpackage:flutter/src/widgets/text_editing_intents.dartÜ_handlePreviousAnimationStatusChanged@72420462
+playTreeKeyIterator@4220832îpackage:flutter/src/widgets/restoration_properties.dart
+art:convert/utf.dartà^#(\d+) +(.+) \((.+?):?(\d+){0,1}:?(\d+){0,1}\)$
+Le plateau est bloqué. On respire et on reprend ?
+Vectorâpackage:flutter/src/widgets/gesture_detector.dart
+osixCallocÀChaque somme est juste. Respire.
+yn:*îIllegal IPv6 address, only one wildcard `::` is allowedú_MixinApplication475&JTypeBase&JCallable&JAccessible@18353248Â__scale$Method$FfiNative@34065589
+Plus d'indice gratuit aujourd'hui, et pas assez de galets. Résous une grille pour en gagner.
+nlyDirtyChildrenèOperation 'toDartString' not allowed on a 'nullptr'.
+ypedListBaseâpackage:riverpod/src/framework/provider_base.dart
+UniformTypeÔChaque flèche a retrouvé sa voie. Respire. Canvas::drawPath
+oTraceôpackage:flutter/src/painting/rounded_rectangle_border.dart
+Retire des cases pour que chaque ligne et chaque colonne atteigne sa somme.
+ZenIconÐToutes les paires sont réunies. Respire.
+FallbackTheme@90067045Øpackage:flutter/src/material/menu_style.dartàpackage:flutter/src/material/carousel_theme.dartÂ_getChildCrossAxisOffset@41478290
+ixinApplication168&FocusTraversalPolicy&DirectionalFocusTraversalPolicyMixin@18353248ôpackage:flutter/src/material/progress_indicator_theme.dart
+Integer_bitOrFromIntegeræTrop de rois mal placés. On respire et on reprend ?
+rrorDiagnostic@24022608àpackage:flutter/src/widgets/scroll_delegate.dart
+e peut se placer qu'à un seul endroit : les autres cases sont bloquées par leurs voisines.2
+Remplis la grille : chaque chiffre une seule fois par ligne, colonne et zone.
+Unidentifiedâpackage:flutter/src/material/list_tile_theme.dart8
+DisplaySwapêCouldn't parse package:stack_trace stack trace line '
+TextInputClient.onFocusReceivedîpackage:flutter/src/foundation/persistent_hash_map.dart
+Aucun chiffre ne peut aller ici : une erreur s'est glissée parmi  RenderTransform.
+etMessageàpackage:flutter/src/widgets/scroll_activity.dart
+Partie libreôpackage:material_color_utilities/dynamiccolor/variant.dart
+ecreaseâpackage:flutter/src/material/scrollbar_theme.dart
+yteBufferèpackage:flutter/src/foundation/_error_dumper_io.dart
+EfficientLengthIterableàpackage:flutter/src/widgets/shared_app_data.dartÜ_TransformedPointerPanZoomUpdateEvent@27050165
+ickerModeState@21311458.èpackage:flutter/src/services/raw_keyboard_linux.dart
+Flèches sur un planÚpackage:flutter/src/foundation/_features.dart
+BoxShape.èNoSuchMethodError: Cannot assign to final variable '
+00000000Üpackage:flutter/src/rendering/shifted_box.dartà_throwLocalAssignedDuringInitialization@10040228
+esourceHandleImpl@16069316È_constraintsForNonFlexChild@41478290àTrop de cases à tort. On respire et on reprend ?
+9èTried to read the state of an uninitialized provider
+etôContains invalid character code, not 0 <= code <= 0x10FFFF
+TypedDataÜCe n'est pas grave. On respire et on reprend ?
+Unrecognized message sent to dev.flutter/channel-buffers (method name too long)ü cases possibles. Lesquelles laissent de la place aux autres ?
+art._vmserviceÆCette ligne ne peut plus atteindre âio/flutter/plugins/sharedpreferences/FlutterError
+Ces deux tuiles sont libres et identiques : aucun voisin au-dessus, un flanc dégagé.
+MediaQuery.removePaddingàwhile dispatching a non-hit-tested pointer event
+art:core-patch/double.dartàpackage:flutter/src/cupertino/localizations.dart
+AnimatedThemeÂdart:core-patch/regexp_patch.dartàpackage:flutter/src/foundation/_isolates_io.dart
+uttonThemeàpackage:flutter/src/services/keyboard_key.g.dart
+et:lengthè__Int8List&_TypedIntListBase&_TypedListMixin@8027147Þpackage:flutter/src/services/message_codec.dart
+Hexagoneàpackage:flutter/src/rendering/layout_helper.dart
+îpackage:material_color_utilities/utils/color_utils.dart
+KingsStateàpackage:flutter/src/rendering/mouse_tracker.dart
+et:tracesôpackage:shared_preferences_android/src/messages.g.jni.dart
+Zones irrégulières, 9×9Îpackage:flutter/src/widgets/heroes.dart
+ÙÄ_ScaffoldGeometryNotifier@72420462ø_MixinApplication432&State&TickerProviderStateMixin@18353248â^.*?wasm-function\[(?<member>.*)\]@\[wasm code\]$
+ameScreenüAssocie les tuiles libres identiques jusqu'à vider le plateau.
+IndexedIteratorÖ : une case a été retirée ou gardée à tort.
+rrorMessage@16069316àpackage:riverpod/src/framework/auto_dispose.dart
+ImageCache.Ú_FloatingActionButtonTransitionState@72420462àpackage:flutter/src/rendering/custom_layout.dart
+RenderObjectWithChildMixinêpackage:zen_puzzle_hub/core/widgets/game_overlay.dart
+nackBarèpackage:flutter/src/widgets/selection_container.dart
+ême grille pour tous
+nt8List@8027147îdart:_internal-patch/check_valid_weak_target_patch.dartòpackage:flutter/src/gestures/pointer_signal_resolver.dart
+NumberSumGameàpackage:flutter/src/gestures/pointer_router.dartT
+rependTypeArgumentsèpackage:flutter/src/material/progress_indicator.dart
+lackMountainView bodySmallÊAutoDisposeStateProviderFamilyBuilder GuidePreviousDayþ, il faut garder toutes les cases encore libres de cette ligne.Ö_allocateInvocationMirrorForClosure@0150898
+Uint8Pointer|asTypedListôpackage:flutter/src/widgets/primary_scroll_controller.dart
+Canvas::rotateäTu as épuisé tes coups. On respire et on reprend ?
+rimarySwatch ScrollDirection.èpackage:flutter/src/services/raw_keyboard_macos.dart
+apis roulants débloqués
+ile@16069316.fromRawPathàWindows paths with drive letter must be absolute
+ookupHandlerÌ__updateNode$Method$FfiNative@34065589îpackage:flutter/src/material/outlined_button_theme.dartîpackage:flutter/src/material/navigation_rail_theme.dart
+GestureArenaManager.ôAttempt to execute code removed by Dart AOT compiler (TFA)
+playTreeIterator@4220832.êpackage:flutter/src/widgets/overscroll_indicator.dart
+Ton trait s'écarte du tracé prévu à partir de cette case. Reviens-y et essaie une autre direction.
+AlwaysAliveProviderListenableàpackage:flutter/src/widgets/ticker_provider.dart
+hunkedJsonParser@12003594àpackage:zen_puzzle_hub/core/seed/daily_seed.dart
+RecordUseôpackage:zen_puzzle_hub/core/feedback/feedback_service.dartÜdart:async-patch/schedule_microtask_patch.dart
+Le trait doit continuer par cette case pour ne laisser aucune case isolée derrière lui.
+0èpackage:flutter/src/widgets/implicit_animations.dart
+Flèches sur un relief
+NumpadMemorySubtractàpackage:flutter/src/widgets/focus_traversal.dartÂ_childrenInDefaultOrder@139082469
+oJsonêpackage:flutter/src/material/dropdown_menu_theme.dart
+AutoDisposeStateProviderúPlus de paires possibles : mélanger les tuiles coûte une vie.ÆRenderFractionallySizedOverflowBox.
+Int32List. get:renderObjectèInvalid base64 padding, more than two '=' charactersôpackage:zen_puzzle_hub/features/pipes/ui/pipes_screen.dart
+SemanticsUpdateàpackage:flutter/src/painting/image_provider.dart
+ynthesizedèTourne les tuyaux pour relier la source à l'arrivée.
+ztàpackage:flutter/src/widgets/scroll_position.dart
+art:ffi/native_finalizer.dartâpackage:flutter/src/material/input_decorator.dart
+Aucun plateau solvable trouvé
+CustomClipperâpackage:flutter/src/services/haptic_feedback.dart
+Mapâpackage:flutter/src/animation/tween_sequence.dart
+eos@192284826è^\s*at (?:(\S.*?)(?: \[as [^\]]+\])? \((.*)\)|(.*))$
+et:tertiaryFixedDimàkotlin/coroutines/intrinsics/CoroutineSingletons
+58øPas de déduction directe. Observe cette case : elle n'a que 
+96ÊLa source rejoint l'arrivée. Respire.
+Fais glisser chaque flèche hors du plateau, sans qu'une autre la bloque.
+irectory@16069316.fromRawPathôpackage:zen_puzzle_hub/features/kings/ui/kings_screen.dart
+HitTestTargetàpackage:flutter/src/services/message_codecs.dart
+et:_indexedShortcuts@168043213Ä : toutes les autres sont de trop.
+Ce tuyau ne se raccorde pas encore à son voisin. Tourne-le jusqu'à ce que l'eau passe.
+rrorSummaryWithKey@131177032âpackage:flutter/src/foundation/serialization.dart
+ense displayMedium 2014Ödart:concurrent-patch/concurrent_patch.dartÎToutes les cases sont reliées. Respire.
+Utf16ÄUnable to load asset: "NOTICES.Z".ÎTouche une flèche libre pour la retirer
+art.typed_dataÚLes cases gardées suffisent déjà à atteindre 
+e peut pas être gardée.
+arkNeedsUpdate@59042876êpackage:flutter/src/material/button_style_button.dartÀRenderAbstractLayoutBuilderMixin
+et:onTapæGlisse de 1 au dernier numéro, sans oublier de case
+Backspaceâpackage:flutter/src/foundation/observer_list.dartÚFinalizerBaseMembers|isolateRegisterFinalizer
+Ces rois se gênent : même ligne, même colonne, même couleur ou contact. Retires-en un. handleKeyMessage
+ountSolutionsàpackage:flutter/src/widgets/inherited_theme.dart
+et:_element@177511105âpackage:zen_puzzle_hub/core/widgets/game_art.dart
+Trace un seul trait sur toutes les cases, du 1 jusqu'au dernier numéro.
+atchErrorâpackage:flutter/src/gestures/gesture_details.dart
+Invalid arguments for 'resize' method sent to dev.flutter/channel-buffers (second argument must be an integer in the range 0 to 2147483647)àpackage:flutter/src/widgets/snapshot_widget.dart
+SizeTween _fresh@502040193úCette couleur n'a plus qu'une case libre : son roi est forcé.Ä_devicePixelRatioForView@115304576
+doptChild@185518307êpackage:flutter/src/material/filled_button_theme.dart
+Cette flèche a la voie libre devant sa pointe, et la retirer en débloque d'autres. Suis le relief : la route continue par-dessus les marches.
+La route est posée : vérifie que chaque étape obligatoire est bien traversée.
+ashCollisionNode@269137193îpackage:flutter/src/material/elevated_button_theme.dart
+RouteTransitionRecordàpackage:flutter/src/widgets/icon_theme_data.dart
+a ligne, sa colonne, sa zone et ses cases à un saut de cavalier
+RegExp_ExecuteMatchàpackage:flutter/src/services/mouse_tracking.dart beginChunkNumber
+ojèTrop de flèches bloquées. On respire et on reprend ?
+Deux îlesÎpackage:flutter/src/gestures/arena.dart
+èpackage:flutter/src/widgets/scroll_notification.dart
+Ces deux tuiles sont libres et identiques ; les retirer en dégage d'autres. Pense à vider d'abord les piles hautes.
+CustomPaintèpackage:flutter/src/material/bottom_sheet_theme.dart
+RawKeyEventDataAndroidôpackage:zen_puzzle_hub/features/hub/challenges_screen.dartÜ^eval at (?:\S.*?) \((.*)\)(?:, .*?:\d+:\d+)?$
+ixinApplication346&RenderBox&ContainerRenderObjectMixin@18353248.àpackage:flutter/src/widgets/lookup_boundary.dart
+et:animationValueàpackage:flutter/src/rendering/animated_size.dart
+ixinApplication247&MultiChildRenderObjectElement&NotifiableElementMixin@18353248.üLe trait s'est trop souvent coincé. On respire et on reprend ?
+Receiver: top-levelîpackage:flutter/src/services/predictive_back_event.dart
+art:io/file.dartêpackage:riverpod/src/state_provider/auto_dispose.dart
+all titleMedium 2014âpackage:zen_puzzle_hub/features/hub/mode_art.dart
+ixinApplication337&RenderBox&ContainerRenderObjectMixin&RenderBoxContainerDefaultsMixin@18353248î"colors" must have length 2 if "colorStops" is omitted.Â_localizedThemeDataCache@91408314
+ushClipRRect@34065589àpackage:flutter/src/material/checkbox_theme.dart
+esize@4220832àpackage:flutter/src/widgets/inherited_model.dart
+ap&_LinkedHashBase&MapMixin&_HashBase&_OperatorEqualsAndHashCode@3099033ìPlus aucune paire libre. Mélange les tuiles restantes.
+Impossible de générer ce plateau. Reviens en arrière et relance.Îpackage:flutter/src/widgets/sliver.dart
+our de série
+lutterVsync@366373706ÀSans la moindre erreur. Respire.
+Cette étape doit être traversée : tourne-la pour que le tuyau la rejoigne par les deux côtés.Öpackage:flutter/src/gestures/converter.dart
+et:flatâpackage:flutter/src/material/snack_bar_theme.dart
+lowOpacity@161442496èpackage:zen_puzzle_hub/features/hub/game_routes.dart
+Cette flèche a la voie libre : rien devant sa pointe jusqu'à la sortie. Elle peut glisser dehors.ìpackage:flutter/src/material/text_selection_theme.dartÀ_repaintCompositedChild@26266271
+ontroller@243498029êpackage:flutter/src/widgets/scroll_configuration.dart
+ours de série
+ieldAI _enqueue@1026248àpackage:zen_puzzle_hub/core/theme/app_theme.dart
+TextAlignàpackage:riverpod/src/framework/always_alive.dart
+Uint64List.àConverting object to an encodable object failed:
+RunesÈ_layoutTextWithConstraints@170149678êpackage:flutter/src/widgets/automatic_keep_alive.dart
+istêConverting object did not return an encodable object:Àget:_hasHairlineBorder@320461502
+KeyRepeatEventüTouche une tuile pour la tourner : relie la source à l'arrivée init:onSecondaryÈAucune grille de rois unique trouvée
+trÂ_StringAllMatchesIterator@0150898ÈStream has already been listened to.àpackage:flutter/src/painting/box_decoration.dart
+etFrameworkHandlesBackâpackage:flutter/src/rendering/sliver_padding.dart
+etChained@5048458êdone() must not be called more than once on the same 
+Out of memoryâNo debuggable code where breakpoint was requested
+SnapshotWriter ErrorèNo api calls are allowed while unwind is in progress
+k,ðk,ôk(ôk$ÛÌ
+oAùeó`ùd÷`ùcû`ùbÿ`ù`
+@üAp@üBpAüCðAüÄp@üÅð@üæp@üçð@ühp@üið@ü

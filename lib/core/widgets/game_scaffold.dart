@@ -1,0 +1,387 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../features/hub/game_routes.dart';
+import '../engine/game_controller.dart';
+import '../engine/game_session.dart';
+import '../feedback/feedback_service.dart';
+import '../progress/progress.dart';
+import '../theme/app_theme.dart';
+import 'game_overlay.dart';
+import 'pebble.dart';
+import 'zen_ui.dart';
+
+/// Un outil propre au jeu, affiché sous le plateau.
+class GameAction {
+  const GameAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool active;
+}
+
+/// Habillage du plateau.
+enum BoardFrame {
+  /// Une carte qui occupe tout l'espace disponible.
+  fill,
+
+  /// Une carte ajustée au plateau.
+  tight,
+
+  /// Le plateau seul.
+  none,
+}
+
+/// Affichage des vies.
+enum LivesStyle { dots, bar, errors }
+
+/// Écran de jeu commun : en-tête, vies, plateau, outils, fin de partie.
+class GameScaffold extends ConsumerStatefulWidget {
+  const GameScaffold({
+    super.key,
+    required this.session,
+    required this.controller,
+    required this.board,
+    this.progress,
+    this.help,
+    this.actions,
+    this.hintFirst = true,
+    this.showRestart = true,
+    this.bottom,
+    this.frame = BoardFrame.tight,
+    this.livesStyle = LivesStyle.dots,
+  });
+
+  final GameSession session;
+  final GameController controller;
+  final Widget board;
+
+  /// Lignes de progression sous les vies, reconstruites à chaque coup.
+  final WidgetBuilder? progress;
+
+  /// Rappel discret de la manipulation, sous le plateau.
+  final String? help;
+
+  /// Outils propres au jeu, reconstruits à chaque coup.
+  final List<GameAction> Function()? actions;
+
+  /// Indice avant les outils du jeu (sinon après).
+  final bool hintFirst;
+  final bool showRestart;
+
+  /// Commandes sous les outils (pavé numérique).
+  final Widget? bottom;
+  final BoardFrame frame;
+  final LivesStyle livesStyle;
+
+  @override
+  ConsumerState<GameScaffold> createState() => _GameScaffoldState();
+}
+
+class _GameScaffoldState extends ConsumerState<GameScaffold> {
+  GameStatus _lastStatus = GameStatus.playing;
+  WinReward _reward = const WinReward();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onChange);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onChange);
+    super.dispose();
+  }
+
+  void _onChange() {
+    final c = widget.controller;
+    if (c.status == _lastStatus) return;
+    _lastStatus = c.status;
+    if (c.status == GameStatus.won) {
+      Haptics.success();
+      _reward = ref
+          .read(progressProvider.notifier)
+          .recordWin(widget.session, c.elapsed, perfect: c.perfect);
+    } else if (c.status == GameStatus.lost) {
+      Haptics.error();
+    }
+  }
+
+  void _askHint() {
+    final c = widget.controller;
+    if (c.isOver) return;
+    if (ref.read(progressProvider.notifier).spendHint()) {
+      c.showHint();
+    } else {
+      Haptics.error();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Plus d'indice offert aujourd'hui, et pas assez de "
+            'galets. Termine une grille pour en gagner.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = ref.watch(progressProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final c = widget.controller;
+        final banner = c.hint?.message ?? c.message;
+        final free = progress.freeHintsLeft;
+        final hint = ToolButton(
+          icon: Icons.lightbulb_outline_rounded,
+          label: 'Indice',
+          onTap: c.isOver ? null : _askHint,
+          badge: CountBadge(
+            child: free > 0
+                ? Text('$free')
+                : const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('$hintCost'),
+                      SizedBox(width: 3),
+                      Pebble(size: 10),
+                    ],
+                  ),
+          ),
+        );
+        final tools = <Widget>[
+          if (widget.hintFirst) hint,
+          for (final a in widget.actions?.call() ?? const <GameAction>[])
+            ToolButton(
+              icon: a.icon,
+              label: a.label,
+              onTap: c.isOver ? null : a.onTap,
+              active: a.active,
+            ),
+          if (!widget.hintFirst) hint,
+          if (widget.showRestart)
+            ToolButton(
+              icon: Icons.refresh_rounded,
+              label: 'Recommencer',
+              onTap: () => replaceGame(context, widget.session),
+            ),
+        ];
+        final lives = c.maxLives == null
+            ? null
+            : switch (widget.livesStyle) {
+                LivesStyle.bar => null,
+                LivesStyle.dots => LivesDots(lives: c.lives!, max: c.maxLives!),
+                LivesStyle.errors => LivesDots(
+                  lives: c.lives!,
+                  max: c.maxLives!,
+                  label: 'Erreurs',
+                  errors: true,
+                ),
+              };
+        // Le mode s'affiche en vert au-dessus du plateau, à côté des vies.
+        final variantTag =
+            widget.session.modeLabel.isNotEmpty &&
+                widget.frame == BoardFrame.fill &&
+                widget.livesStyle == LivesStyle.dots
+            ? widget.session.modeLabel
+            : null;
+        return Stack(
+          children: [
+            Scaffold(
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    ZenHeader(
+                      title: widget.session.kind.title,
+                      subtitle: variantTag == null
+                          ? widget.session.subtitle
+                          : widget.session.shortSubtitle,
+                      pebbles: progress.pebbles,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+                      child: Column(
+                        children: [
+                          if (lives != null || variantTag != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: Row(
+                                children: [
+                                  if (variantTag != null)
+                                    Text(
+                                      variantTag,
+                                      style: theme.textTheme.bodyLarge
+                                          ?.copyWith(
+                                            color: scheme.secondary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  const Spacer(),
+                                  ?lives,
+                                ],
+                              ),
+                            ),
+                          if (widget.progress != null)
+                            widget.progress!(context),
+                          if (c.maxLives != null &&
+                              widget.livesStyle == LivesStyle.bar)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: ProgressLine(
+                                label: 'Vies',
+                                value: c.lives! / c.maxLives!,
+                                color: ZenColors.jade,
+                                trailing: '${c.lives}',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
+                        child: switch (widget.frame) {
+                          BoardFrame.fill => ZenCard(
+                            padding: const EdgeInsets.all(14),
+                            child: Center(child: widget.board),
+                          ),
+                          BoardFrame.tight => Center(
+                            child: ZenCard(
+                              padding: const EdgeInsets.all(12),
+                              child: widget.board,
+                            ),
+                          ),
+                          BoardFrame.none => Center(child: widget.board),
+                        },
+                      ),
+                    ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: banner == null
+                          ? const SizedBox(width: double.infinity)
+                          : _Banner(
+                              text: banner,
+                              isHint: c.hint != null,
+                              onClose: c.clearHint,
+                            ),
+                    ),
+                    if (widget.help != null && banner == null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+                        child: Text(
+                          widget.help!,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: tools,
+                      ),
+                    ),
+                    if (widget.bottom != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+                        child: widget.bottom!,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !c.isOver,
+                child: AnimatedOpacity(
+                  opacity: c.isOver ? 1 : 0,
+                  duration: const Duration(milliseconds: 260),
+                  child: c.isOver
+                      ? Material(
+                          type: MaterialType.transparency,
+                          child: GameOverlay(
+                            session: widget.session,
+                            controller: c,
+                            reward: _reward,
+                            onNext: () =>
+                                replaceGame(context, widget.session.next()),
+                            onRetry: () => replaceGame(context, widget.session),
+                            onHome: () => Navigator.of(context).pop(),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({
+    required this.text,
+    required this.isHint,
+    required this.onClose,
+  });
+
+  final String text;
+  final bool isHint;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ZenCard(
+        radius: 20,
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        color: isHint ? scheme.primaryContainer : scheme.surfaceContainer,
+        borderColor: isHint ? scheme.primary.withValues(alpha: 0.5) : null,
+        child: Row(
+          children: [
+            Icon(
+              isHint ? Icons.lightbulb_rounded : Icons.spa_outlined,
+              size: 20,
+              color: isHint ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(text)),
+            if (isHint)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+                onPressed: () {
+                  Haptics.tap();
+                  onClose();
+                },
+              )
+            else
+              const SizedBox(width: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}

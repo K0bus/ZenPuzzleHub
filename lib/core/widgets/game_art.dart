@@ -1,0 +1,304 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../progress/game_kind.dart';
+import '../theme/app_theme.dart';
+
+/// Vignette dessinée de chaque jeu (aucune image embarquée).
+class GameArt extends StatelessWidget {
+  const GameArt({super.key, required this.kind, this.size = 72});
+
+  final GameKind kind;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFF141417),
+        borderRadius: BorderRadius.circular(size * 0.3),
+        border: Border.all(color: scheme.outlineVariant, width: 1.5),
+      ),
+      child: CustomPaint(painter: _ArtPainter(kind)),
+    );
+  }
+}
+
+class _ArtPainter extends CustomPainter {
+  _ArtPainter(this.kind);
+
+  final GameKind kind;
+
+  static const _green = Color(0xFF1F8A5B);
+
+  void _text(
+    Canvas canvas,
+    String t,
+    Offset center,
+    double size,
+    Color c, {
+    FontWeight weight = FontWeight.w700,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: t,
+        style: TextStyle(color: c, fontSize: size, fontWeight: weight),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  void _head(Canvas canvas, Offset tip, Offset dir, double s, Color c) {
+    final n = Offset(-dir.dy, dir.dx);
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx, tip.dy)
+        ..lineTo(
+          tip.dx - dir.dx * s + n.dx * s * 0.8,
+          tip.dy - dir.dy * s + n.dy * s * 0.8,
+        )
+        ..lineTo(
+          tip.dx - dir.dx * s - n.dx * s * 0.8,
+          tip.dy - dir.dy * s - n.dy * s * 0.8,
+        )
+        ..close(),
+      Paint()..color = c,
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    Paint line(Color c, double w) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * w
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    switch (kind) {
+      case GameKind.arrows:
+        // Flèche sable coudée vers le bas, flèche ambre vers le haut.
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.32, s * 0.3)
+            ..lineTo(s * 0.68, s * 0.3)
+            ..lineTo(s * 0.68, s * 0.56),
+          line(ZenColors.cream, 0.09),
+        );
+        _head(
+          canvas,
+          Offset(s * 0.68, s * 0.74),
+          const Offset(0, 1),
+          s * 0.14,
+          ZenColors.cream,
+        );
+        canvas.drawLine(
+          Offset(s * 0.4, s * 0.8),
+          Offset(s * 0.4, s * 0.55),
+          line(ZenColors.amber, 0.09),
+        );
+        _head(
+          canvas,
+          Offset(s * 0.4, s * 0.38),
+          const Offset(0, -1),
+          s * 0.14,
+          ZenColors.amber,
+        );
+      case GameKind.mahjong:
+        final back = RRect.fromRectAndRadius(
+          Rect.fromLTWH(s * 0.18, s * 0.16, s * 0.4, s * 0.5),
+          Radius.circular(s * 0.08),
+        );
+        canvas.drawRRect(back, Paint()..color = const Color(0xFFBDB6A6));
+        final front = Rect.fromLTWH(s * 0.36, s * 0.3, s * 0.42, s * 0.52);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            front.translate(s * 0.02, s * 0.04),
+            Radius.circular(s * 0.08),
+          ),
+          Paint()..color = const Color(0xFF9C9482),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(front, Radius.circular(s * 0.08)),
+          Paint()..color = const Color(0xFFF3EEDF),
+        );
+        for (var i = 0; i < 3; i++) {
+          final x = front.left + front.width * (0.3 + i * 0.2);
+          canvas.drawLine(
+            Offset(x, front.top + front.height * 0.32),
+            Offset(x, front.top + front.height * 0.68),
+            line(_green, 0.05),
+          );
+        }
+      case GameKind.kings:
+        const r = ZenColors.regions;
+        const grid = [
+          [0, 0, 1],
+          [3, 1, 1],
+          [3, 2, 2],
+        ];
+        final cell = s * 0.19, gap = s * 0.03;
+        final origin = s * 0.5 - (cell * 3 + gap * 2) / 2;
+        for (var y = 0; y < 3; y++) {
+          for (var x = 0; x < 3; x++) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(
+                  origin + x * (cell + gap),
+                  origin + y * (cell + gap),
+                  cell,
+                  cell,
+                ),
+                Radius.circular(s * 0.03),
+              ),
+              Paint()..color = r[grid[y][x]],
+            );
+          }
+        }
+        final c = Offset(s * 0.5, s * 0.5);
+        final w = cell * 0.62, h = cell * 0.42;
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx - w / 2, c.dy + h / 2)
+            ..lineTo(c.dx - w / 2, c.dy - h / 2)
+            ..lineTo(c.dx - w / 4, c.dy)
+            ..lineTo(c.dx, c.dy - h / 2)
+            ..lineTo(c.dx + w / 4, c.dy)
+            ..lineTo(c.dx + w / 2, c.dy - h / 2)
+            ..lineTo(c.dx + w / 2, c.dy + h / 2)
+            ..close(),
+          Paint()
+            ..color = ZenColors.ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = s * 0.018
+            ..strokeJoin = StrokeJoin.round,
+        );
+      case GameKind.snap:
+        final path = Path()
+          ..moveTo(s * 0.3, s * 0.3)
+          ..lineTo(s * 0.68, s * 0.3)
+          ..lineTo(s * 0.68, s * 0.5)
+          ..lineTo(s * 0.32, s * 0.5)
+          ..lineTo(s * 0.32, s * 0.7)
+          ..lineTo(s * 0.7, s * 0.7);
+        canvas.drawPath(
+          path,
+          line(const Color(0xFFF2B48C), 0.13)
+            ..shader = const LinearGradient(
+              colors: [Color(0xFFF0A3A0), Color(0xFFF4CE84)],
+            ).createShader(Offset.zero & size),
+        );
+        for (final (o, n) in [
+          (Offset(s * 0.3, s * 0.3), '1'),
+          (Offset(s * 0.5, s * 0.5), '2'),
+          (Offset(s * 0.7, s * 0.7), '3'),
+        ]) {
+          canvas.drawCircle(o, s * 0.055, Paint()..color = Colors.white);
+          _text(canvas, n, o, s * 0.07, ZenColors.ink);
+        }
+      case GameKind.pipes:
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.28, s * 0.32)
+            ..lineTo(s * 0.48, s * 0.32)
+            ..lineTo(s * 0.48, s * 0.56)
+            ..lineTo(s * 0.68, s * 0.56)
+            ..lineTo(s * 0.68, s * 0.72),
+          line(ZenColors.jade, 0.06),
+        );
+        canvas.drawCircle(
+          Offset(s * 0.26, s * 0.32),
+          s * 0.06,
+          line(ZenColors.jade, 0.045),
+        );
+        canvas.drawCircle(
+          Offset(s * 0.68, s * 0.74),
+          s * 0.07,
+          Paint()..color = ZenColors.amber,
+        );
+      case GameKind.numberSum:
+        const digits = ['4', '9', '2', '7', '', '5', '3', '8', '6'];
+        final cell = s * 0.13, gap = s * 0.035;
+        final left = s * 0.2, top = s * 0.27;
+        for (var i = 0; i < 9; i++) {
+          final rect = Rect.fromLTWH(
+            left + (i % 3) * (cell + gap),
+            top + (i ~/ 3) * (cell + gap),
+            cell,
+            cell,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(rect, Radius.circular(s * 0.025)),
+            Paint()..color = const Color(0xFF2C2C33),
+          );
+          if (digits[i].isNotEmpty) {
+            _text(
+              canvas,
+              digits[i],
+              rect.center,
+              s * 0.075,
+              const Color(0xFFB9B9C0),
+            );
+          }
+        }
+        for (var r = 0; r < 3; r++) {
+          final o = Offset(
+            left + 3 * (cell + gap) + cell * 0.45,
+            top + r * (cell + gap) + cell / 2,
+          );
+          canvas.drawCircle(
+            o,
+            s * 0.045,
+            r == 1
+                ? (Paint()..color = ZenColors.jade)
+                : line(const Color(0xFF55555E), 0.02),
+          );
+        }
+      case GameKind.sudoku:
+        final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
+        final thin = Paint()
+          ..color = const Color(0xFF3A3A42)
+          ..strokeWidth = s * 0.02;
+        for (var i = 1; i < 3; i++) {
+          final d = inner.left + inner.width * i / 3;
+          canvas.drawLine(Offset(d, inner.top), Offset(d, inner.bottom), thin);
+          final e = inner.top + inner.height * i / 3;
+          canvas.drawLine(Offset(inner.left, e), Offset(inner.right, e), thin);
+        }
+        for (final (x, y, n, hl) in [
+          (0, 0, '1', false),
+          (2, 0, '7', false),
+          (1, 1, '5', true),
+          (0, 2, '3', false),
+          (2, 2, '9', false),
+        ]) {
+          final o = Offset(
+            inner.left + inner.width * (x + 0.5) / 3,
+            inner.top + inner.height * (y + 0.5) / 3,
+          );
+          if (hl) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromCenter(center: o, width: s * 0.17, height: s * 0.17),
+                Radius.circular(s * 0.04),
+              ),
+              Paint()..color = ZenColors.amber.withValues(alpha: 0.3),
+            );
+          }
+          _text(
+            canvas,
+            n,
+            o,
+            s * 0.11,
+            hl ? ZenColors.amber : const Color(0xFFD8D8DE),
+          );
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ArtPainter old) => old.kind != kind;
+}

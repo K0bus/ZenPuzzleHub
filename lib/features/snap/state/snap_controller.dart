@@ -1,0 +1,111 @@
+import '../../../core/engine/game_controller.dart';
+import '../../../core/feedback/feedback_service.dart';
+import '../engine/snap_engine.dart';
+
+class SnapController extends GameController {
+  SnapController(this.puzzle) : super(maxLives: 5);
+
+  final SnapPuzzle puzzle;
+
+  /// Trait du joueur, depuis la case du 1.
+  final List<int> trail = [];
+
+  int get size => puzzle.size;
+
+  int get _lastNumber {
+    for (var k = trail.length - 1; k >= 0; k--) {
+      final v = puzzle.numbers[trail[k]];
+      if (v != null) return v;
+    }
+    return 0;
+  }
+
+  bool _canEnter(int cell) {
+    if (trail.contains(cell)) return false;
+    if (!SnapEngine.adjacent(size, trail.last, cell)) return false;
+    final v = puzzle.numbers[cell];
+    return v == null || v == _lastNumber + 1;
+  }
+
+  /// Début d'un geste : sur le 1 on repart de zéro, sur le trait on reprend
+  /// depuis cette case.
+  void start(int cell) {
+    if (isOver) return;
+    final at = trail.indexOf(cell);
+    if (at >= 0) {
+      trail.removeRange(at + 1, trail.length);
+    } else if (puzzle.numbers[cell] == 1) {
+      trail
+        ..clear()
+        ..add(cell);
+    } else {
+      return;
+    }
+    hint = null;
+    notifyListeners();
+  }
+
+  void moveTo(int cell) {
+    if (isOver || trail.isEmpty || trail.last == cell) return;
+    // Revenir sur l'avant-dernière case efface le dernier pas.
+    if (trail.length > 1 && trail[trail.length - 2] == cell) {
+      trail.removeLast();
+      notifyListeners();
+      return;
+    }
+    if (!_canEnter(cell)) return;
+    trail.add(cell);
+    Haptics.tap();
+    if (trail.length == size * size && _lastNumber == puzzle.lastNumber) {
+      win();
+    }
+    notifyListeners();
+  }
+
+  /// Retire la dernière case du trait.
+  void undo() {
+    if (isOver || trail.length <= 1) return;
+    trail.removeLast();
+    hint = null;
+    message = null;
+    Haptics.tap();
+    notifyListeners();
+  }
+
+  /// Fin du geste : si le trait n'a plus aucune issue, c'est une erreur.
+  void end() {
+    if (isOver || trail.isEmpty || trail.length == size * size) return;
+    final head = trail.last;
+    final stuck = SnapEngine.neighbors(size, head).every((x) => !_canEnter(x));
+    if (stuck) {
+      Haptics.error();
+      loseLife(
+        'Le trait est coincé ici. Reviens en arrière en glissant sur '
+        'ton tracé.',
+      );
+      notifyListeners();
+    }
+  }
+
+  @override
+  Hint computeHint() {
+    final plan = puzzle.path;
+    for (var k = 0; k < trail.length; k++) {
+      if (trail[k] != plan[k]) {
+        return Hint(
+          "Ton trait s'écarte du tracé prévu à partir de cette case. "
+          'Reviens-y et essaie une autre direction.',
+          [plan[k - 1 < 0 ? 0 : k - 1]],
+        );
+      }
+    }
+    final next = plan[trail.length.clamp(0, plan.length - 1)];
+    return Hint(
+      trail.isEmpty
+          ? 'Pose ton doigt sur le 1 et glisse vers les cases voisines.'
+          : 'Le trait doit continuer par cette case pour ne laisser aucune '
+                'case isolée derrière lui.',
+      [next],
+    );
+  }
+}

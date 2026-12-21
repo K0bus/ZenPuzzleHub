@@ -1,0 +1,29 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/engine/game_session.dart';
+import '../../core/progress/game_kind.dart';
+import '../arrows/ui/arrows_screen.dart';
+import '../kings/ui/kings_screen.dart';
+import '../mahjong/ui/mahjong_screen.dart';
+import '../numbersum/ui/numbersum_screen.dart';
+import '../pipes/ui/pipes_screen.dart';
+import '../snap/ui/snap_screen.dart';
+import '../sudoku/ui/sudoku_screen.dart';
+
+Widget gameScreen(GameSession session) => switch (session.kind) {
+  GameKind.sudoku => SudokuScreen(session: session),
+  GameKind.kings => KingsScreen(session: session),
+  GameKind.snap => SnapScreen(session: session),
+  GameKind.pipes => PipesScreen(session: session),
+  GameKind.arrows => ArrowsScreen(session: session),
+  GameKind.mahjong => MahjongScreen(session: session),
+  GameKind.numberSum => NumberSumScreen(session: session),
+};
+
+Future<void> openGame(BuildContext context, GameSession session) =>
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => gameScreen(session)));
+
+void replaceGame(BuildContext context, GameSession session) => Navigator.of(
+  context,
+).pushReplacement(MaterialPageRoute<void>(builder: (_) => gameScreen(session)));

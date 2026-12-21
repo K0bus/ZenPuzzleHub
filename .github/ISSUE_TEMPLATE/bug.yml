@@ -1,0 +1,43 @@
+name: Bug
+description: Quelque chose ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: dropdown
+    id: game
+    attributes:
+      label: Jeu concerné
+      options: [Accueil / hub, Sudoku, Rois, Snap, Tuyaux, Flèches, Mahjong, Number Sum, Défi du jour, Autre]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qui se passe
+      description: Et ce qui devrait se passer à la place.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Ouvrir Sudoku, variante Croix en X, difficulté Difficile
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de l'app
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Appareil et version d'Android
+      placeholder: Pixel 8, Android 16
+  - type: textarea
+    id: media
+    attributes:
+      label: Captures ou vidéo

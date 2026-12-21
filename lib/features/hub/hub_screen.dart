@@ -1,0 +1,351 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/progress/challenges.dart';
+import '../../core/progress/game_kind.dart';
+import '../../core/progress/progress.dart';
+import '../../core/seed/daily_seed.dart';
+import '../../core/seed/fr_dates.dart';
+import '../../core/widgets/game_art.dart';
+import '../../core/widgets/pebble.dart';
+import '../../core/widgets/reveal.dart';
+import '../../core/widgets/zen_ui.dart';
+import 'challenges_screen.dart';
+import 'game_sheet.dart';
+
+class HubScreen extends ConsumerWidget {
+  const HubScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(progressProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final day = today();
+    final daily = challengesFor(progress, ChallengePeriod.day, day);
+    final dailyDone = daily.where((c) => c.done).length;
+    final level = progress.level;
+    final muted = theme.textTheme.bodyLarge?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    var delay = 0;
+    Widget reveal(Widget child) => Reveal(
+      delay: Duration(milliseconds: 40 * delay++),
+      child: child,
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+              sliver: SliverList.list(
+                children: [
+                  reveal(
+                    Row(
+                      children: [
+                        const PebbleStack(size: 52),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Zen Puzzle Hub',
+                                style: theme.textTheme.headlineSmall,
+                              ),
+                              Text(frenchDate(day), style: muted),
+                            ],
+                          ),
+                        ),
+                        PebblePill(count: progress.pebbles),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  reveal(
+                    ZenCard(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: scheme.primary,
+                                width: 2.5,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${level.level}',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                color: scheme.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
+                                  textBaseline: TextBaseline.alphabetic,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Niveau ${level.level}',
+                                        style: theme.textTheme.headlineMedium,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${level.current} / ${level.needed} XP',
+                                      style: muted,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                ZenBar(value: level.ratio),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  reveal(
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _StatCard(
+                            icon: Icons.local_fire_department_outlined,
+                            value: '${progress.currentStreak}',
+                            label: progress.currentStreak > 1
+                                ? 'jours de série'
+                                : 'jour de série',
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _StatCard(
+                            icon: Icons.lightbulb_outline_rounded,
+                            value: '${progress.freeHintsLeft}',
+                            label: progress.freeHintsLeft > 1
+                                ? 'indices offerts'
+                                : 'indice offert',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  reveal(
+                    ZenCard(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 16, 20),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ChallengesScreen(),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const _IconTile(icon: Icons.auto_awesome_outlined),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Défis',
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Text(
+                                      "Aujourd'hui $dailyDone / ${daily.length}",
+                                      style: muted,
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: ZenBar(
+                                        value: dailyDone / daily.length,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: scheme.onSurfaceVariant,
+                            size: 30,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 36),
+                  reveal(Text('Jeux', style: theme.textTheme.headlineSmall)),
+                  const SizedBox(height: 18),
+                ],
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              sliver: SliverGrid.builder(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 240,
+                  mainAxisSpacing: 16,
+                  crossAxisSpacing: 16,
+                  childAspectRatio: 1.25,
+                ),
+                itemCount: GameKind.ordered.length,
+                itemBuilder: (context, i) {
+                  final kind = GameKind.ordered[i];
+                  return Reveal(
+                    delay: Duration(milliseconds: 200 + 40 * i),
+                    child: _GameCard(
+                      kind: kind,
+                      level: progress.stats(kind).level,
+                    ),
+                  );
+                },
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 28),
+                child: Center(
+                  child: Text(
+                    'Sans pub · sans compte · rien ne quitte '
+                    'ton téléphone',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IconTile extends StatelessWidget {
+  const _IconTile({required this.icon, this.size = 56});
+
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
+      child: Icon(icon, color: scheme.primary, size: size / 2),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ZenCard(
+      padding: const EdgeInsets.fromLTRB(14, 16, 10, 16),
+      child: Row(
+        children: [
+          _IconTile(icon: icon, size: 48),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value, style: theme.textTheme.headlineSmall),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GameCard extends StatelessWidget {
+  const _GameCard({required this.kind, required this.level});
+
+  final GameKind kind;
+  final LevelInfo level;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ZenCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      onTap: () => showGameSheet(context, kind),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GameArt(kind: kind, size: 56),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(
+                  'Niv. ${level.level}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Text(
+            kind.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          ZenBar(value: level.ratio),
+        ],
+      ),
+    );
+  }
+}
