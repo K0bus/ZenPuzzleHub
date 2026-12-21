@@ -123,8 +123,9 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
-          # Compatibles GPL-3.0 : on refuse les licences qui ne le sont pas.
-          deny-licenses: SSPL-1.0, BUSL-1.1, CC-BY-NC-4.0
+          # pub publie des licences hors format SPDX (« bsd-3-clause ») que
+          # l'action rejette comme invalides : seules les failles sont vérifiées.
+          license-check: false
           comment-summary-in-pr: never
 
   # Point d'entrée unique pour la protection de branche : un seul check

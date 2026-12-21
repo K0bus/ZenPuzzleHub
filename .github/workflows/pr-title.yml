@@ -34,7 +34,5 @@ jobs:
             ci
             chore
             revert
+          # Pas de contrainte de casse sur le sujet : Dependabot écrit « Bump ».
           requireScope: false
-          subjectPattern: ^(?![A-Z]).+$
-          subjectPatternError: |
-            Le sujet « {subject} » doit commencer par une minuscule.

@@ -28,7 +28,7 @@ linéaire.
 | `build`, `ci`, `chore` | outillage, dépendances, CI | Autres |
 
 Portée facultative, de préférence le jeu : `fix(mahjong): …`,
-`feat(hub): …`. Sujet en minuscule, à l'impératif présent. Un `!` après le
+`feat(hub): …`. Sujet de préférence en minuscule, à l'impératif présent. Un `!` après le
 type (`feat!:`) signale un changement cassant (ex. format de sauvegarde).
 
 ## Avant d'ouvrir la PR
