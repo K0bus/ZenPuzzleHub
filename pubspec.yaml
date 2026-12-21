@@ -61,6 +61,18 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/fonts/OFL.txt
+
+  # Idéogrammes des tuiles de Mahjong, embarqués : rendu identique partout et,
+  # sur le web, aucune police téléchargée chez un tiers. Sous-ensemble de
+  # Noto Sans CJK TC (SIL OFL 1.1), régénérable avec tool/make_tile_font.py.
+  fonts:
+    - family: ZenTiles
+      fonts:
+        - asset: assets/fonts/ZenTiles-Bold.otf
+          weight: 700
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

@@ -1,0 +1,87 @@
+name: Démo web
+
+# Publie la version web de main sur GitHub Pages : une démo jouable dans le
+# navigateur, sans rien installer. Tout est servi depuis Pages (CanvasKit et
+# polices compris) : aucune requête vers un tiers.
+on:
+  push:
+    branches: [main]
+    paths:
+      - lib/**
+      - web/**
+      - assets/**
+      - pubspec.yaml
+      - pubspec.lock
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+# Un seul déploiement à la fois ; celui en cours va au bout.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+
+      - name: Chemin de base Pages
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Dépendances
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          flutter build web --release \
+            --no-web-resources-cdn \
+            --no-source-maps \
+            --base-href "$BASE_PATH/"
+
+      - name: Aucune ressource tierce
+        run: |
+          # Le moteur garde l'URL de secours des polices Google ; elle ne doit
+          # jamais servir, toutes les polices étant embarquées.
+          if grep -rlE 'https://[a-z.]*(gstatic|googleapis)\.com' build/web \
+               --exclude=main.dart.js --exclude=flutter.js --exclude=flutter_bootstrap.js \
+               --exclude='*.js.map'; then
+            echo "::error::Ressource tierce référencée dans le build"
+            exit 1
+          fi
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/web
+
+  deploy:
+    name: Déployer
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

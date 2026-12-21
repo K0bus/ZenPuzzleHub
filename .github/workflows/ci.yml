@@ -77,6 +77,11 @@ jobs:
       - name: Tests
         run: flutter test --coverage --reporter=github
 
+      # Le build web (démo Pages) casse rarement mais en silence : on le
+      # vérifie ici, en parallèle du build Android plus long.
+      - name: Build web
+        run: flutter build web --release --no-web-resources-cdn --no-source-maps
+
       - name: Couverture
         if: always() && hashFiles('coverage/lcov.info') != ''
         run: |

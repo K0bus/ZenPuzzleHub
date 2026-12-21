@@ -1,11 +1,12 @@
 {
-    "name": "zen_puzzle_hub",
-    "short_name": "zen_puzzle_hub",
+    "name": "Zen Puzzle Hub",
+    "short_name": "Zen Puzzle",
     "start_url": ".",
+    "lang": "fr",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F6F3EE",
+    "theme_color": "#F6F3EE",
+    "description": "Jeux de réflexion calmes, sans publicité, sans compte, sans pistage.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
