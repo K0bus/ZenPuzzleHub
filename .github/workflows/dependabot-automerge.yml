@@ -1,0 +1,47 @@
+name: Auto-merge Dependabot
+
+# Active l'auto-merge (squash) sur les PR Dependabot de version mineure ou
+# corrective : GitHub merge seul une fois les checks requis verts (CI OK,
+# Conventional Commits). Les montées majeures restent à merger à la main.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  automerge:
+    name: Auto-merge
+    # Auteur de la PR (non falsifiable, contrairement à github.actor) et
+    # branche du dépôt : une PR humaine ou venant d'un fork n'est pas concernée.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Métadonnées Dependabot
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Activer l'auto-merge
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          UPDATE: ${{ steps.meta.outputs.update-type }}
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          echo "$DEPS ($UPDATE) : auto-merge activé"
+          gh pr merge "$PR" --auto --squash
+
+      - name: Montée majeure
+        if: steps.meta.outputs.update-type == 'version-update:semver-major'
+        env:
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          echo "::notice::$DEPS : montée majeure, merge manuel"
