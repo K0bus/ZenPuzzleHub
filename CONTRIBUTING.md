@@ -50,6 +50,7 @@ flutter test
 |---|---|---|
 | `CI` | chaque PR et push sur `main` | format, analyse, tests + couverture, build APK arm64, lint et audit sécurité des workflows (actionlint, zizmor), revue des dépendances |
 | `PR` | ouverture, édition, push d'une PR | vérifie le titre (Conventional Commits) puis pose le label du type pour les notes de release |
+| `Auto-merge Dependabot` | PR Dependabot | active l'auto-merge sauf montée majeure |
 | `Release` | tag `vX.Y.Z` sur un commit de `main` | APK + AAB signés, sommes SHA-256, attestation, GitHub Release |
 
 Sur une PR, les tests et le build Android ne tournent que si l'app est
@@ -62,3 +63,8 @@ dans l'onglet *Actions* (7 jours).
 
 Dependabot ouvre des PR groupées pour les paquets pub (hebdomadaire), Gradle et
 les actions GitHub (mensuel).
+
+Les PR Dependabot de version mineure ou corrective passent en **auto-merge** :
+elles se mergent seules dès que `CI OK` et `Conventional Commits` sont verts.
+Une montée majeure attend un merge manuel. Une nouvelle version n'est
+proposée qu'après 7 jours (`cooldown`).
