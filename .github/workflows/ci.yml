@@ -4,20 +4,54 @@ on:
   pull_request:
   push:
     branches: [main]
-  merge_group:
   workflow_dispatch:
 
-# Une seule exécution par PR/branche : un nouveau push annule la précédente.
+# PR : un nouveau push annule l'exécution en cours. main : chaque merge va au
+# bout (il alimente les caches).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # Sur une PR, ne lance l'app (tests, build) que si elle est touchée : une PR
+  # de doc ou de CI se valide en quelques secondes. Sur main : tout tourne.
+  changes:
+    name: Fichiers modifiés
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - name: Filtrer
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh pr diff "$PR" --name-only)
+          printf '%s\n' "$files"
+          if printf '%s\n' "$files" | grep -qE '^(lib|test|android|web|assets)/|^pubspec\.(yaml|lock)$|^analysis_options\.yaml$|^\.github/workflows/ci\.yml$'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
     name: Format, analyse, tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,6 +78,13 @@ jobs:
         run: flutter test --coverage --reporter=github
 
       - name: Couverture
+        if: always() && hashFiles('coverage/lcov.info') != ''
+        run: |
+          awk -F: '/^LF:/{t+=$2} /^LH:/{h+=$2}
+            END{ if (t) printf "### Couverture : %.1f %% (%d / %d lignes)\n", 100*h/t, h, t }' \
+            coverage/lcov.info | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Rapport de couverture
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -54,6 +95,8 @@ jobs:
 
   android:
     name: Build Android
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -68,8 +111,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          # Seul main alimente le cache : les PR le lisent sans le polluer.
+          # Seul main écrit le cache : les PR le lisent sans le polluer.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          add-job-summary: on-failure
 
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
@@ -80,10 +124,17 @@ jobs:
       - name: Dépendances
         run: flutter pub get --enforce-lockfile
 
-      # Build release (R8, ressources) sur arm64 seulement : vérifie la chaîne
-      # Gradle sans payer les trois ABI. Signé avec la clé de debug.
+      # Build release (AOT, R8) sur arm64 seulement : vérifie toute la chaîne
+      # sans payer les trois ABI. Signé avec la clé de debug. Deux essais : les
+      # dépôts Maven renvoient parfois 429 (trop de requêtes) aux runners.
       - name: Build APK
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          for attempt in 1 2; do
+            flutter build apk --release --target-platform android-arm64 && exit 0
+            echo "::warning::Build échoué (essai $attempt), nouvel essai dans 30 s"
+            sleep 30
+          done
+          exit 1
 
       - name: APK de test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -129,11 +180,12 @@ jobs:
           comment-summary-in-pr: never
 
   # Point d'entrée unique pour la protection de branche : un seul check
-  # requis, quel que soit le nombre de jobs au-dessus.
+  # requis, quel que soit le nombre de jobs au-dessus. « skipped » compte
+  # comme un succès (filtre de chemins, revue hors PR).
   ci-ok:
     name: CI OK
     if: always()
-    needs: [check, android, workflows, dependency-review]
+    needs: [changes, check, android, workflows, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

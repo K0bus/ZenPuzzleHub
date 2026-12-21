@@ -1,0 +1,73 @@
+name: PR
+
+# Vérifications propres à la PR elle-même (pas au code) : titre et label.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  title:
+    # Nom requis par la protection de main : ne pas le renommer sans mettre à
+    # jour le ruleset.
+    name: Conventional Commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    steps:
+      # Squash merge : le titre de PR devient le message du commit sur main.
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            style
+            test
+            docs
+            build
+            ci
+            chore
+            revert
+          # Pas de contrainte de casse sur le sujet : Dependabot écrit « Bump ».
+          requireScope: false
+
+  label:
+    name: Label depuis le titre
+    needs: title
+    # Le label ne dépend que du titre : inutile à chaque push. Les PR venant de
+    # forks reçoivent un jeton en lecture seule : on les saute.
+    if: >-
+      github.event.action != 'synchronize' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      # Aucun checkout : seul le titre est lu, passé par variable
+      # d'environnement (pas d'injection possible). Il range la PR dans la
+      # bonne section des notes de release.
+      - name: Poser le label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          type=$(printf '%s' "$TITLE" | sed -nE 's/^([a-z]+)(\([^)]*\))?!?:.*/\1/p')
+          remove=""
+          for l in feat fix perf docs refactor test build ci chore style revert; do
+            [ "$l" = "$type" ] || remove="$remove,$l"
+          done
+          remove=${remove#,}
+          gh pr edit "$PR" --add-label "$type" --remove-label "$remove"
