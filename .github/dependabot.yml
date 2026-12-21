@@ -7,6 +7,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Attendre qu'une version ait quelques jours avant de la proposer :
+    # protège des paquets compromis retirés rapidement.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -19,6 +23,10 @@ updates:
     directory: /android
     schedule:
       interval: monthly
+    # Attendre qu'une version ait quelques jours avant de la proposer :
+    # protège des paquets compromis retirés rapidement.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -31,6 +39,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Attendre qu'une version ait quelques jours avant de la proposer :
+    # protège des paquets compromis retirés rapidement.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
     labels: [dependencies, ci]
