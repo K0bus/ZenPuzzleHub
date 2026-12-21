@@ -144,6 +144,7 @@ void _label(Canvas canvas, Rect area, String text, Color color, double size) {
       text: text,
       style: TextStyle(
         color: color,
+        fontFamily: 'ZenTiles',
         fontSize: size,
         fontWeight: FontWeight.w700,
       ),

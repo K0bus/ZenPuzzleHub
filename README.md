@@ -4,6 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/K0bus/ZenPuzzleHub?include_prereleases&sort=semver)](https://github.com/K0bus/ZenPuzzleHub/releases)
 [![Licence : GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 ![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter)
+[![Démo web](https://img.shields.io/badge/démo-jouer_dans_le_navigateur-1DB98A)](https://k0bus.github.io/ZenPuzzleHub/)
 
 Recueil de jeux de réflexion calmes. Sans publicité, sans compte, sans
 connexion : tout reste sur l'appareil.
@@ -48,6 +49,14 @@ lib/
   tapis roulants, si le plateau se fige, les tuiles sont redistribuées
   gratuitement.
 - État global (galets, niveaux, défis) : Riverpod + `shared_preferences`.
+
+## Essayer
+
+**[Démo web](https://k0bus.github.io/ZenPuzzleHub/)**, à jour de `main`, jouable dans le
+navigateur. Tout est servi depuis GitHub Pages, polices et moteur de rendu
+compris : aucune requête vers un tiers. La progression reste dans le
+stockage local du navigateur. Les retours haptiques n'existent que sur
+l'app Android.
 
 ## Installation
 

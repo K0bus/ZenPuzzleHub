@@ -43,14 +43,18 @@ flutter test
   test : les moteurs sont en Dart pur, déterministes par graine.
 - Une nouvelle interaction a son retour haptique.
 - Aucune permission Android ni dépendance réseau ne doit être ajoutée.
+- Pas de ressource chargée chez un tiers sur le web (police, CDN) : un
+  nouveau caractère hors alphabet latin s'ajoute à `tool/make_tile_font.py`
+  ou à une police embarquée.
 
 ## Ce que fait la CI
 
 | Workflow | Quand | Rôle |
 |---|---|---|
-| `CI` | chaque PR et push sur `main` | format, analyse, tests + couverture, build APK arm64, lint et audit sécurité des workflows (actionlint, zizmor), revue des dépendances |
+| `CI` | chaque PR et push sur `main` | format, analyse, tests + couverture, build web, build APK arm64, lint et audit sécurité des workflows (actionlint, zizmor), revue des dépendances |
 | `PR` | ouverture, édition, push d'une PR | vérifie le titre (Conventional Commits) puis pose le label du type pour les notes de release |
 | `Auto-merge Dependabot` | PR Dependabot | active l'auto-merge sauf montée majeure |
+| `Démo web` | push sur `main` touchant l'app | build web et publication sur [GitHub Pages](https://k0bus.github.io/ZenPuzzleHub/) |
 | `Release` | tag `vX.Y.Z` sur un commit de `main` | APK + AAB signés, sommes SHA-256, attestation, GitHub Release |
 
 Sur une PR, les tests et le build Android ne tournent que si l'app est
