@@ -346,12 +346,16 @@ class ZenHeader extends StatelessWidget {
     this.subtitle,
     required this.pebbles,
     this.onBack,
+    this.pillKey,
   });
 
   final String title;
   final String? subtitle;
   final int pebbles;
   final VoidCallback? onBack;
+
+  /// Repère de la pilule de galets (cible des galets gagnés).
+  final Key? pillKey;
 
   @override
   Widget build(BuildContext context) {
@@ -388,7 +392,7 @@ class ZenHeader extends StatelessWidget {
               ],
             ),
           ),
-          PebblePill(count: pebbles),
+          PebblePill(key: pillKey, count: pebbles),
         ],
       ),
     );

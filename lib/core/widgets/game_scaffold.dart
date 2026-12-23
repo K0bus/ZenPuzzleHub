@@ -105,6 +105,12 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
   bool _endVisible = false;
   Timer? _endTimer;
 
+  /// Pilule de galets de l'en-tête : cible des galets gagnés.
+  final _pillKey = GlobalKey();
+
+  /// Galets gagnés mais pas encore arrivés dans la pilule.
+  int _pendingGain = 0;
+
   @override
   void initState() {
     super.initState();
@@ -128,6 +134,9 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
       _reward = ref
           .read(progressProvider.notifier)
           .recordWin(widget.session, c.elapsed, perfect: c.perfect);
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _pendingGain = _reward.pebbles + _reward.bonus;
+      }
       if (widget.winDelay > Duration.zero &&
           !MediaQuery.disableAnimationsOf(context)) {
         _endVisible = false;
@@ -138,6 +147,30 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
     } else if (c.status == GameStatus.lost) {
       Haptics.error();
     }
+  }
+
+  void _onPebblesLanded(int amount) {
+    if (!mounted) return;
+    setState(() {
+      _pendingGain = amount >= _pendingGain ? 0 : _pendingGain - amount;
+    });
+  }
+
+  /// Copie de la pilule d'en-tête, placée à l'identique au-dessus du voile.
+  List<Widget> _pillCopy(int count) {
+    final box = _pillKey.currentContext?.findRenderObject();
+    final mine = context.findRenderObject();
+    if (box is! RenderBox || mine is! RenderBox || !box.attached) {
+      return const [];
+    }
+    final at = mine.globalToLocal(box.localToGlobal(Offset.zero));
+    return [
+      Positioned(
+        left: at.dx,
+        top: at.dy,
+        child: IgnorePointer(child: PebblePill(count: count)),
+      ),
+    ];
   }
 
   void _askHint() {
@@ -245,7 +278,8 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                       subtitle: variantTag == null
                           ? widget.session.subtitle
                           : widget.session.shortSubtitle,
-                      pebbles: progress.pebbles,
+                      pebbles: progress.pebbles - _pendingGain,
+                      pillKey: _pillKey,
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
@@ -358,14 +392,26 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                   child: c.isOver && _endVisible
                       ? Material(
                           type: MaterialType.transparency,
-                          child: GameOverlay(
-                            session: widget.session,
-                            controller: c,
-                            reward: _reward,
-                            onNext: () =>
-                                replaceGame(context, widget.session.next()),
-                            onRetry: () => replaceGame(context, widget.session),
-                            onHome: () => Navigator.of(context).pop(),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              GameOverlay(
+                                session: widget.session,
+                                controller: c,
+                                reward: _reward,
+                                pillKey: _pillKey,
+                                onLand: _onPebblesLanded,
+                                onNext: () =>
+                                    replaceGame(context, widget.session.next()),
+                                onRetry: () =>
+                                    replaceGame(context, widget.session),
+                                onHome: () => Navigator.of(context).pop(),
+                              ),
+                              // La pilule reste nette au-dessus du voile pour
+                              // qu'on voie le compteur monter.
+                              if (c.status == GameStatus.won)
+                                ..._pillCopy(progress.pebbles - _pendingGain),
+                            ],
                           ),
                         )
                       : const SizedBox.shrink(),
