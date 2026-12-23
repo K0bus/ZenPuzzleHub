@@ -130,8 +130,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
 
       # Build release (AOT, R8) sur arm64 seulement : vérifie toute la chaîne
-      # sans payer les trois ABI. Signé avec la clé de debug. Deux essais : les
-      # dépôts Maven renvoient parfois 429 (trop de requêtes) aux runners.
+      # sans payer les trois ABI. Signé avec la clé de test publique
+      # (android/ci-test.keystore). Deux essais : les dépôts Maven renvoient parfois 429 (trop de requêtes) aux runners.
       - name: Build APK
         run: |
           for attempt in 1 2; do
@@ -142,11 +142,21 @@ jobs:
           exit 1
 
       - name: APK de test
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: apk-arm64-debug-signed
+          name: apk-arm64-test
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
+
+      - name: Lien dans le résumé
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            echo "### APK de test (arm64)"
+            echo "[Télécharger l'APK]($URL) (connexion GitHub requise, 7 jours)."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   workflows:
     name: Lint des workflows

@@ -53,3 +53,16 @@ Un tag avec suffixe (`v0.3.0-beta.1`) produit une pré-release.
 
 Les tags `v*` sont protégés : ni suppression ni déplacement. Une version ratée
 se corrige par une nouvelle version.
+
+## APK de test (CI)
+
+- **Pull request** : le job « Build Android » joint l'APK arm64 en artefact
+  (7 jours, connexion GitHub requise), avec le lien dans le résumé du job.
+- **Merge sur `main`** : le workflow `Build continu` remplace la pré-release
+  [`nightly`](../../releases/tag/nightly) avec un APK par architecture
+  (`arm64-v8a` pour presque tous les téléphones). Lien public et stable.
+
+Ces APK sont signés avec `android/ci-test.keystore`, une clé de test
+**publique** (mot de passe `android`) : les builds se mettent à jour les uns
+par-dessus les autres, mais ne remplacent pas une version officielle signée
+avec la vraie clé (désinstaller d'abord).
