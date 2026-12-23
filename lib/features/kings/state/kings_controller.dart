@@ -30,6 +30,12 @@ class KingsController extends GameController {
         ((ar - br).abs() <= 1 && (ac - bc).abs() <= 1);
   }
 
+  /// Rois posés qui gênent [cell] (même ligne, colonne, couleur ou contact).
+  List<int> conflicts(int cell) => [
+    for (final k in kings)
+      if (k != cell && _clash(k, cell)) k,
+  ];
+
   /// Case encore possible au vu des rois déjà posés.
   bool isOpen(int cell) =>
       marks[cell] != KingMark.king && kings.every((k) => !_clash(k, cell));
@@ -84,9 +90,8 @@ class KingsController extends GameController {
       errorCell = cell;
       marks[cell] = KingMark.dot;
       Haptics.error();
-      final clash = kings.any((k) => _clash(k, cell));
       loseLife(
-        clash
+        conflicts(cell).isNotEmpty
             ? 'Ces rois se gênent : même ligne, même colonne, même couleur ou '
                   'contact.'
             : 'Ce roi n’a pas sa place ici : il priverait une autre couleur de '

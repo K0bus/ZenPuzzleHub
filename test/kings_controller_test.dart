@@ -55,4 +55,12 @@ void main() {
     expect(c.isOver, isTrue);
     expect(c.perfect, isTrue);
   });
+
+  test('conflicts liste les rois qui gênent une case', () {
+    final king = p.solution[0];
+    c.longPress(king);
+    // Même colonne, deux lignes plus bas : seul le roi posé gêne.
+    expect(c.conflicts(2 * p.size + king), [king]);
+    expect(c.conflicts(king), isEmpty);
+  });
 }

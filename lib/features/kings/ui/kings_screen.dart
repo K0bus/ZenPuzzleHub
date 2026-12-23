@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +10,7 @@ import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/kings_engine.dart';
 import '../state/kings_controller.dart';
+import 'kings_effects.dart';
 
 class KingsScreen extends StatelessWidget {
   const KingsScreen({super.key, required this.session});
@@ -67,12 +70,27 @@ class _Board extends StatefulWidget {
   State<_Board> createState() => _BoardState();
 }
 
-class _BoardState extends State<_Board> {
+class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
+  late final KingsEffects _fx = KingsEffects(c, vsync: this);
+
   /// Pendant un glisser : vrai si on pose des ronds, faux si on les efface.
   bool _adding = true;
   Offset? _last;
 
   KingsController get c => widget.c;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // « Réduire les animations » : tout s'affiche directement, sans mouvement.
+    _fx.enabled = !MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
+  void dispose() {
+    _fx.dispose();
+    super.dispose();
+  }
 
   int? _cellAt(Offset p, double cs) {
     final col = (p.dx / cs).floor(), r = (p.dy / cs).floor();
@@ -123,7 +141,7 @@ class _BoardState extends State<_Board> {
           onPanEnd: (_) => _last = null,
           child: CustomPaint(
             size: Size.square(side),
-            painter: _KingsPainter(c, Theme.of(context).colorScheme),
+            painter: _KingsPainter(c, _fx, Theme.of(context).colorScheme),
           ),
         );
       },
@@ -132,9 +150,11 @@ class _BoardState extends State<_Board> {
 }
 
 class _KingsPainter extends CustomPainter {
-  _KingsPainter(this.c, this.scheme) : super(repaint: c);
+  _KingsPainter(this.c, this.fx, this.scheme)
+    : super(repaint: Listenable.merge([c, fx]));
 
   final KingsController c;
+  final KingsEffects fx;
   final ColorScheme scheme;
 
   @override
@@ -147,22 +167,61 @@ class _KingsPainter extends CustomPainter {
       Offset.zero & size,
       const Radius.circular(12),
     );
+    Rect cellRect(int i) =>
+        Rect.fromLTWH((i % n) * cs, (i ~/ n) * cs, cs, cs);
+    Offset cellCenter(int i) =>
+        Offset((i % n + 0.5) * cs, (i ~/ n + 0.5) * cs);
+
     canvas.save();
     canvas.clipRRect(outer);
+
+    // 1. Couleurs des zones, indice et erreur.
+    final errorFade = 1 - fx.phase(fx.errorAt, KingsEffects.errorDuration);
     for (var i = 0; i < n * n; i++) {
-      final rect = Rect.fromLTWH((i % n) * cs, (i ~/ n) * cs, cs, cs);
       var color = ZenColors.regions[regions[i] % ZenColors.regions.length];
       if (hinted.contains(i)) {
         color = Color.alphaBlend(ZenColors.amber.withValues(alpha: 0.6), color);
       }
       if (c.errorCell == i) {
         color = Color.alphaBlend(
-          ZenColors.error.withValues(alpha: 0.55),
+          ZenColors.error.withValues(alpha: 0.55 + 0.25 * errorFade),
           color,
         );
       }
-      canvas.drawRect(rect, Paint()..color = color);
+      canvas.drawRect(cellRect(i), Paint()..color = color);
     }
+
+    // 2. Cases exclues : éclaircies, pour que les cases encore libres
+    // ressortent en couleur.
+    for (var i = 0; i < n * n; i++) {
+      if (!c.isAutoDot(i)) continue;
+      final f = _dotPhase(i);
+      if (f <= 0) continue;
+      canvas.drawRect(
+        cellRect(i),
+        Paint()..color = Colors.white.withValues(alpha: 0.22 * f),
+      );
+    }
+
+    // 3. Halo qui balaie une ligne, une colonne ou une couleur complétée.
+    for (final e in fx.doneAt.entries) {
+      final cells = fx.groupCells(e.key);
+      final step = 0.4 / cells.length;
+      for (var j = 0; j < cells.length; j++) {
+        final local =
+            (fx.now - e.value - j * step) / KingsEffects.haloDuration;
+        if (!fx.enabled || local <= 0 || local >= 1) continue;
+        canvas.drawRect(
+          cellRect(cells[j]),
+          Paint()
+            ..color = Colors.white.withValues(
+              alpha: 0.5 * math.sin(math.pi * local),
+            ),
+        );
+      }
+    }
+
+    // 4. Grille et bordures de zones.
     final thin = Paint()
       ..color = ZenColors.ink.withValues(alpha: 0.15)
       ..strokeWidth = 1;
@@ -191,23 +250,77 @@ class _KingsPainter extends CustomPainter {
         );
       }
     }
-    for (var i = 0; i < n * n; i++) {
-      final center = Offset((i % n + 0.5) * cs, (i ~/ n + 0.5) * cs);
-      if (c.marks[i] == KingMark.king) {
-        _paintCrown(
-          canvas,
-          Rect.fromCenter(center: center, width: cs * 0.6, height: cs * 0.6),
-        );
-      } else if (c.hasDot(i)) {
-        // Rond manuel un peu plus marqué que le rond déduit d'un roi.
-        final manual = c.marks[i] == KingMark.dot;
-        canvas.drawCircle(
-          center,
-          cs * 0.09,
-          Paint()..color = ZenColors.ink.withValues(alpha: manual ? 0.7 : 0.4),
-        );
-      }
+
+    // 5. Ondes de pose.
+    for (final rp in fx.ripples) {
+      final p = (fx.now - rp.start) / KingsEffects.rippleDuration;
+      if (!fx.enabled || p <= 0 || p >= 1) continue;
+      canvas.drawCircle(
+        cellCenter(rp.cell),
+        cs * (0.3 + 1.3 * Curves.easeOutCubic.transform(p)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cs * 0.05
+          ..color = ZenColors.ink.withValues(alpha: 0.28 * (1 - p)),
+      );
     }
+
+    // 6. Ronds : posés à la main ou déduits d'un roi.
+    for (var i = 0; i < n * n; i++) {
+      if (c.marks[i] == KingMark.king || !c.hasDot(i)) continue;
+      final f = _dotPhase(i);
+      if (f <= 0) continue;
+      final manual = c.marks[i] == KingMark.dot;
+      canvas.drawCircle(
+        cellCenter(i),
+        cs * 0.09 * Curves.easeOutBack.transform(f),
+        Paint()
+          ..color = ZenColors.ink.withValues(
+            alpha: (manual ? 0.7 : 0.4) * f,
+          ),
+      );
+    }
+
+    // 7. Rois : chute avec rebond, ou fondu quand on en retire un.
+    for (final e in fx.goneAt.entries) {
+      if (c.marks[e.key] == KingMark.king) continue;
+      final p = fx.phase(e.value, KingsEffects.goneDuration);
+      if (p >= 1) continue;
+      _paintCrown(
+        canvas,
+        cellCenter(e.key),
+        cs,
+        scale: 1 - 0.35 * p,
+        opacity: 1 - p,
+      );
+    }
+    for (var i = 0; i < n * n; i++) {
+      if (c.marks[i] != KingMark.king) continue;
+      final drop = fx.phase(fx.kingAt[i], KingsEffects.dropDuration);
+      _paintCrown(
+        canvas,
+        cellCenter(i),
+        cs,
+        dy: -cs * 0.55 * (1 - Curves.bounceOut.transform(drop)),
+        opacity: math.min(1, drop * 6),
+      );
+    }
+
+    // 8. Roi refusé : il tremble et s'efface en rouge sur sa case.
+    final errorCell = c.errorCell;
+    final ep = fx.phase(fx.errorAt, KingsEffects.errorDuration);
+    if (errorCell != null && fx.errorAt != null && fx.enabled && ep < 1) {
+      _paintCrown(
+        canvas,
+        cellCenter(errorCell) +
+            Offset(math.sin(ep * math.pi * 6) * cs * 0.09 * (1 - ep), 0),
+        cs,
+        color: ZenColors.error,
+        opacity: 1 - ep,
+        backdrop: false,
+      );
+    }
+
     canvas.restore();
     canvas.drawRRect(
       outer,
@@ -218,7 +331,35 @@ class _KingsPainter extends CustomPainter {
     );
   }
 
-  void _paintCrown(Canvas canvas, Rect r) {
+  /// Avancement d'un rond (0 tant qu'il attend son tour dans la cascade).
+  double _dotPhase(int i) => fx.phase(fx.dotAt[i], KingsEffects.dotDuration);
+
+  /// Couronne centrée sur [center], dans une case de côté [cs].
+  /// Un disque clair en dessous la détache des zones sombres.
+  void _paintCrown(
+    Canvas canvas,
+    Offset center,
+    double cs, {
+    double dy = 0,
+    double scale = 1,
+    double opacity = 1,
+    Color color = ZenColors.ink,
+    bool backdrop = true,
+  }) {
+    if (opacity <= 0) return;
+    final side = cs * 0.6 * scale;
+    final r = Rect.fromCenter(
+      center: center.translate(0, dy),
+      width: side,
+      height: side,
+    );
+    if (backdrop) {
+      canvas.drawCircle(
+        r.center,
+        cs * 0.42 * scale,
+        Paint()..color = Colors.white.withValues(alpha: 0.5 * opacity),
+      );
+    }
     final w = r.width, h = r.height;
     final p = Path()
       ..moveTo(r.left + w * 0.08, r.top + h * 0.8)
@@ -229,20 +370,27 @@ class _KingsPainter extends CustomPainter {
       ..lineTo(r.right, r.top + h * 0.25)
       ..lineTo(r.left + w * 0.92, r.top + h * 0.8)
       ..close();
-    final paint = Paint()..color = ZenColors.ink;
-    canvas.drawPath(p, paint);
-    canvas.drawRRect(
-      RRect.fromLTRBR(
-        r.left + w * 0.08,
-        r.top + h * 0.86,
-        r.left + w * 0.92,
-        r.bottom,
-        Radius.circular(h * 0.05),
-      ),
-      paint,
+    final base = RRect.fromLTRBR(
+      r.left + w * 0.08,
+      r.top + h * 0.86,
+      r.left + w * 0.92,
+      r.bottom,
+      Radius.circular(h * 0.05),
     );
+    // Contour clair puis aplat : la couronne reste lisible sur toute zone.
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = cs * 0.05
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.white.withValues(alpha: 0.85 * opacity);
+    final fill = Paint()..color = color.withValues(alpha: opacity);
+    canvas.drawPath(p, outline);
+    canvas.drawRRect(base, outline);
+    canvas.drawPath(p, fill);
+    canvas.drawRRect(base, fill);
   }
 
   @override
-  bool shouldRepaint(_KingsPainter old) => old.c != c || old.scheme != scheme;
+  bool shouldRepaint(_KingsPainter old) =>
+      old.c != c || old.fx != fx || old.scheme != scheme;
 }

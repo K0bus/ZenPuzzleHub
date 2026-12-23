@@ -1,0 +1,83 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zen_puzzle_hub/core/engine/difficulty.dart';
+import 'package:zen_puzzle_hub/core/seed/prng.dart';
+import 'package:zen_puzzle_hub/features/kings/engine/kings_engine.dart';
+import 'package:zen_puzzle_hub/features/kings/state/kings_controller.dart';
+import 'package:zen_puzzle_hub/features/kings/ui/kings_effects.dart';
+
+void main() {
+  late KingsPuzzle p;
+  late KingsController c;
+  setUp(() {
+    p = KingsEngine.generateWith(Prng(9), Difficulty.easy);
+    c = KingsController(p);
+  });
+  tearDown(() => c.dispose());
+
+  int wrongCell() {
+    for (var col = 0; col < p.size; col++) {
+      if (col != p.solution[0]) return col; // ligne 0, mauvaise colonne
+    }
+    throw StateError('grille trop petite');
+  }
+
+  testWidgets('un roi posé lance les effets puis le ticker s’arrête', (
+    tester,
+  ) async {
+    final fx = KingsEffects(c, vsync: tester);
+    addTearDown(fx.dispose);
+    final king = p.solution[0];
+    c.longPress(king);
+    expect(fx.kingAt.containsKey(king), isTrue);
+    expect(fx.ripples, hasLength(1));
+    expect(fx.isAnimating, isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(fx.isAnimating, isFalse);
+    expect(fx.phase(fx.kingAt[king], KingsEffects.dropDuration), 1);
+  });
+
+  testWidgets('les ronds déduits apparaissent en cascade depuis le roi', (
+    tester,
+  ) async {
+    final fx = KingsEffects(c, vsync: tester);
+    addTearDown(fx.dispose);
+    c.longPress(p.solution[0]);
+    final starts = fx.dotAt.values.toList()..sort();
+    expect(starts, isNotEmpty);
+    expect(starts.first, greaterThanOrEqualTo(KingsEffects.landAfter * 0.6));
+    expect(starts.last, greaterThan(starts.first));
+  });
+
+  testWidgets('la ligne, la colonne et la couleur du roi sont complétées', (
+    tester,
+  ) async {
+    final fx = KingsEffects(c, vsync: tester);
+    addTearDown(fx.dispose);
+    final king = p.solution[0];
+    c.longPress(king);
+    final n = p.size;
+    expect(fx.doneAt.keys.toSet(), {0, n + king, 2 * n + p.regions[king]});
+    expect(fx.groupCells(0), [for (var k = 0; k < n; k++) k]);
+  });
+
+  testWidgets('un roi refusé date l’erreur', (tester) async {
+    final fx = KingsEffects(c, vsync: tester);
+    addTearDown(fx.dispose);
+    c.longPress(wrongCell());
+    expect(fx.errorAt, isNotNull);
+    expect(fx.kingAt, isEmpty);
+  });
+
+  testWidgets('sans animations, rien n’est daté et tout est final', (
+    tester,
+  ) async {
+    final fx = KingsEffects(c, vsync: tester, enabled: false);
+    addTearDown(fx.dispose);
+    c.longPress(p.solution[0]);
+    expect(fx.kingAt, isEmpty);
+    expect(fx.dotAt, isEmpty);
+    expect(fx.isAnimating, isFalse);
+    expect(fx.phase(123, 1), 1);
+  });
+}
