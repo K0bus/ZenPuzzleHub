@@ -169,8 +169,20 @@ class ArrowsView {
         continue;
       }
       if (b.s <= s0 || a.s >= s1) continue;
-      add(_pointAt(v, math.max(s0, a.s)));
-      add(_pointAt(v, math.min(s1, b.s)));
+      // Interpolé sur ce tronçon, jamais via `_pointAt` : à l'arête, il
+      // renverrait le sommet d'avant la marche et ferait une diagonale.
+      _Vertex at(double x) {
+        final k = (x - a.s) / (b.s - a.s);
+        return (
+          s: x,
+          r: a.r + (b.r - a.r) * k,
+          c: a.c + (b.c - a.c) * k,
+          h: a.h + (b.h - a.h) * k,
+        );
+      }
+
+      add(at(math.max(s0, a.s)));
+      add(at(math.min(s1, b.s)));
     }
     return pts;
   }
