@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -52,47 +54,136 @@ class PebblePainter extends CustomPainter {
 }
 
 /// La pile de trois galets de l'icône.
-class PebbleStack extends StatelessWidget {
-  const PebbleStack({super.key, this.size = 64});
+///
+/// Avec [animate], les galets tombent l'un après l'autre (le plus grand
+/// d'abord) ; [onLand] est appelé à chaque pose, avec l'indice du galet.
+class PebbleStack extends StatefulWidget {
+  const PebbleStack({
+    super.key,
+    this.size = 64,
+    this.animate = false,
+    this.delay = Duration.zero,
+    this.onLand,
+  });
 
   final double size;
+  final bool animate;
+  final Duration delay;
+  final ValueChanged<int>? onLand;
+
+  /// Durée entre deux galets, et durée de chute d'un galet.
+  static const stagger = Duration(milliseconds: 170);
+  static const fall = Duration(milliseconds: 340);
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: size,
-    // Le galet du haut finit à 0,56 + 0,56 × 0,72 ≈ 0,96 de la largeur.
-    height: size * 0.97,
-    child: Stack(
-      alignment: Alignment.bottomCenter,
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          bottom: 0,
-          child: Pebble(
-            size: size,
-            color: ZenColors.sand,
-            edge: ZenColors.sandDark,
+  State<PebbleStack> createState() => _PebbleStackState();
+}
+
+class _PebbleStackState extends State<PebbleStack>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  final _timers = <Timer>[];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller != null || !widget.animate) return;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    final total = widget.delay + PebbleStack.stagger * 2 + PebbleStack.fall;
+    _controller = AnimationController(vsync: this, duration: total)..forward();
+    for (var i = 0; i < 3; i++) {
+      final at =
+          widget.delay + PebbleStack.stagger * i + PebbleStack.fall * 0.6;
+      _timers.add(Timer(at, () => widget.onLand?.call(i)));
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final t in _timers) {
+      t.cancel();
+    }
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  /// Galet [i] : chute depuis le haut, léger rebond, fondu en entrée.
+  Widget _drop(int i, Widget child) {
+    final c = _controller;
+    if (c == null) return child;
+    final total = c.duration!.inMilliseconds;
+    final begin =
+        (widget.delay + PebbleStack.stagger * i).inMilliseconds / total;
+    final end = begin + PebbleStack.fall.inMilliseconds / total;
+    final window = Interval(begin, end.clamp(0, 1).toDouble());
+    const fadeIn = Interval(0, 0.35, curve: Curves.easeOut);
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, child) {
+        final t = window.transform(c.value);
+        return Opacity(
+          opacity: fadeIn.transform(t),
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              -widget.size * 0.7 * (1 - Curves.bounceOut.transform(t)),
+            ),
+            child: child,
           ),
-        ),
-        Positioned(
-          bottom: size * 0.3,
-          child: Pebble(
-            size: size * 0.8,
-            color: ZenColors.jade,
-            edge: ZenColors.jadeDark,
+        );
+      },
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.size;
+    return SizedBox(
+      width: size,
+      // Le galet du haut finit à 0,56 + 0,56 × 0,72 ≈ 0,96 de la largeur.
+      height: size * 0.97,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            bottom: 0,
+            child: _drop(
+              0,
+              Pebble(
+                size: size,
+                color: ZenColors.sand,
+                edge: ZenColors.sandDark,
+              ),
+            ),
           ),
-        ),
-        Positioned(
-          bottom: size * 0.56,
-          child: Pebble(
-            size: size * 0.56,
-            color: ZenColors.amber,
-            edge: ZenColors.amberDark,
+          Positioned(
+            bottom: size * 0.3,
+            child: _drop(
+              1,
+              Pebble(
+                size: size * 0.8,
+                color: ZenColors.jade,
+                edge: ZenColors.jadeDark,
+              ),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          Positioned(
+            bottom: size * 0.56,
+            child: _drop(
+              2,
+              Pebble(
+                size: size * 0.56,
+                color: ZenColors.amber,
+                edge: ZenColors.amberDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Compteur de galets.
