@@ -59,6 +59,7 @@ class GameScaffold extends ConsumerStatefulWidget {
     this.frame = BoardFrame.tight,
     this.livesStyle = LivesStyle.dots,
     this.winDelay = Duration.zero,
+    this.reserveBannerSpace = false,
   });
 
   final GameSession session;
@@ -87,11 +88,18 @@ class GameScaffold extends ConsumerStatefulWidget {
   /// (ignoré quand l'utilisateur réduit les animations).
   final Duration winDelay;
 
+  /// Réserve la place du message / de l'indice sous le plateau, pour que le
+  /// plateau ne change pas de taille quand il apparaît.
+  final bool reserveBannerSpace;
+
   @override
   ConsumerState<GameScaffold> createState() => _GameScaffoldState();
 }
 
 class _GameScaffoldState extends ConsumerState<GameScaffold> {
+  /// Hauteur réservée au message (deux lignes de texte et ses marges).
+  static const _bannerSlot = 84.0;
+
   GameStatus _lastStatus = GameStatus.playing;
   WinReward _reward = const WinReward();
   bool _endVisible = false;
@@ -195,6 +203,18 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
               onTap: () => replaceGame(context, widget.session),
             ),
         ];
+        final helpLine = widget.help == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+                child: Text(
+                  widget.help!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              );
         final lives = c.maxLives == null
             ? null
             : switch (widget.livesStyle) {
@@ -284,28 +304,35 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                         },
                       ),
                     ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: banner == null
-                          ? const SizedBox(width: double.infinity)
-                          : _Banner(
-                              text: banner,
-                              isHint: c.hint != null,
-                              onClose: c.clearHint,
-                            ),
-                    ),
-                    if (widget.help != null && banner == null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-                        child: Text(
-                          widget.help!,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                    if (widget.reserveBannerSpace)
+                      // Place fixe : le plateau ne bouge pas quand un message
+                      // ou un indice apparaît.
+                      SizedBox(
+                        height: _bannerSlot,
+                        child: Center(
+                          child: banner == null
+                              ? helpLine
+                              : _Banner(
+                                  text: banner,
+                                  isHint: c.hint != null,
+                                  onClose: c.clearHint,
+                                ),
                         ),
+                      )
+                    else ...[
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: banner == null
+                            ? const SizedBox(width: double.infinity)
+                            : _Banner(
+                                text: banner,
+                                isHint: c.hint != null,
+                                onClose: c.clearHint,
+                              ),
                       ),
+                      if (banner == null) ?helpLine,
+                    ],
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
                       child: Row(

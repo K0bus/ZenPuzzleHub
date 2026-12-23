@@ -54,6 +54,8 @@ class _KingsGameState extends ConsumerState<_KingsGame> {
       controller: _c,
       frame: BoardFrame.none,
       // Laisse la vague de victoire se jouer avant la carte de fin.
+      // Le plateau garde sa taille quand un message d'erreur apparaît.
+      reserveBannerSpace: true,
       winDelay: const Duration(milliseconds: 1100),
       progress: (_) => ProgressLine(
         label: '${_c.kings.length} / ${_c.size} rois',
