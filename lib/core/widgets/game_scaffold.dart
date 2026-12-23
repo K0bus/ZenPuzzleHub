@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,6 +58,8 @@ class GameScaffold extends ConsumerStatefulWidget {
     this.bottom,
     this.frame = BoardFrame.tight,
     this.livesStyle = LivesStyle.dots,
+    this.winDelay = Duration.zero,
+    this.reserveBannerSpace = false,
   });
 
   final GameSession session;
@@ -80,13 +84,26 @@ class GameScaffold extends ConsumerStatefulWidget {
   final BoardFrame frame;
   final LivesStyle livesStyle;
 
+  /// Temps laissé au plateau pour sa célébration avant la carte de victoire
+  /// (ignoré quand l'utilisateur réduit les animations).
+  final Duration winDelay;
+
+  /// Réserve la place du message / de l'indice sous le plateau, pour que le
+  /// plateau ne change pas de taille quand il apparaît.
+  final bool reserveBannerSpace;
+
   @override
   ConsumerState<GameScaffold> createState() => _GameScaffoldState();
 }
 
 class _GameScaffoldState extends ConsumerState<GameScaffold> {
+  /// Hauteur réservée au message (deux lignes de texte et ses marges).
+  static const _bannerSlot = 84.0;
+
   GameStatus _lastStatus = GameStatus.playing;
   WinReward _reward = const WinReward();
+  bool _endVisible = false;
+  Timer? _endTimer;
 
   @override
   void initState() {
@@ -96,6 +113,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
 
   @override
   void dispose() {
+    _endTimer?.cancel();
     widget.controller.removeListener(_onChange);
     super.dispose();
   }
@@ -104,11 +122,19 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
     final c = widget.controller;
     if (c.status == _lastStatus) return;
     _lastStatus = c.status;
+    _endVisible = true;
     if (c.status == GameStatus.won) {
       Haptics.success();
       _reward = ref
           .read(progressProvider.notifier)
           .recordWin(widget.session, c.elapsed, perfect: c.perfect);
+      if (widget.winDelay > Duration.zero &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        _endVisible = false;
+        _endTimer = Timer(widget.winDelay, () {
+          if (mounted) setState(() => _endVisible = true);
+        });
+      }
     } else if (c.status == GameStatus.lost) {
       Haptics.error();
     }
@@ -177,6 +203,18 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
               onTap: () => replaceGame(context, widget.session),
             ),
         ];
+        final helpLine = widget.help == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+                child: Text(
+                  widget.help!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              );
         final lives = c.maxLives == null
             ? null
             : switch (widget.livesStyle) {
@@ -266,28 +304,35 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                         },
                       ),
                     ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: banner == null
-                          ? const SizedBox(width: double.infinity)
-                          : _Banner(
-                              text: banner,
-                              isHint: c.hint != null,
-                              onClose: c.clearHint,
-                            ),
-                    ),
-                    if (widget.help != null && banner == null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-                        child: Text(
-                          widget.help!,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                    if (widget.reserveBannerSpace)
+                      // Place fixe : le plateau ne bouge pas quand un message
+                      // ou un indice apparaît.
+                      SizedBox(
+                        height: _bannerSlot,
+                        child: Center(
+                          child: banner == null
+                              ? helpLine
+                              : _Banner(
+                                  text: banner,
+                                  isHint: c.hint != null,
+                                  onClose: c.clearHint,
+                                ),
                         ),
+                      )
+                    else ...[
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: banner == null
+                            ? const SizedBox(width: double.infinity)
+                            : _Banner(
+                                text: banner,
+                                isHint: c.hint != null,
+                                onClose: c.clearHint,
+                              ),
                       ),
+                      if (banner == null) ?helpLine,
+                    ],
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
                       child: Row(
@@ -306,11 +351,11 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
             ),
             Positioned.fill(
               child: IgnorePointer(
-                ignoring: !c.isOver,
+                ignoring: !(c.isOver && _endVisible),
                 child: AnimatedOpacity(
-                  opacity: c.isOver ? 1 : 0,
+                  opacity: c.isOver && _endVisible ? 1 : 0,
                   duration: const Duration(milliseconds: 260),
-                  child: c.isOver
+                  child: c.isOver && _endVisible
                       ? Material(
                           type: MaterialType.transparency,
                           child: GameOverlay(
