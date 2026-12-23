@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/engine/game_controller.dart';
 import '../state/kings_controller.dart';
 
 /// Une onde qui part d'une case.
@@ -44,6 +45,7 @@ class KingsEffects extends ChangeNotifier {
   Set<int> _dots = {};
   Set<int> _done = {};
   int _mistakes = 0;
+  GameStatus _status = GameStatus.playing;
 
   /// Date de pose de chaque roi.
   final Map<int, double> kingAt = {};
@@ -62,6 +64,9 @@ class KingsEffects extends ChangeNotifier {
   /// Date de la dernière erreur.
   double? errorAt;
 
+  /// Début de la vague de victoire.
+  double? wonAt;
+
   double get now => _now;
   bool get isAnimating => _ticker.isActive;
 
@@ -72,6 +77,18 @@ class KingsEffects extends ChangeNotifier {
   static const goneDuration = 0.22;
   static const haloDuration = 0.45;
   static const errorDuration = 0.7;
+  static const winStagger = 0.11;
+  static const winPulse = 0.5;
+
+  /// Durée de la vague de victoire pour une grille de [n] lignes.
+  static double winTotal(int n) => 0.15 + winStagger * n + rippleDuration;
+
+  /// Début de la pulsation du roi de la ligne [row] à la victoire.
+  double winStart(int row) => (wonAt ?? 0) + row * winStagger;
+
+  /// Respiration douce des cases d'un indice (0..1).
+  double get hintPulse =>
+      enabled ? 0.5 + 0.5 * math.sin(_now * 2 * math.pi / 1.6) : 1;
 
   /// Avancement (0..1) d'un effet démarré à [start]. 1 si l'effet est absent
   /// ou si les animations sont coupées ; 0 tant que [start] est dans le futur.
@@ -86,8 +103,8 @@ class KingsEffects extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Effets qui durent tant qu'une condition est vraie (voir lot suivant).
-  bool get _continuous => false;
+  /// L'indice respire tant qu'il est affiché.
+  bool get _continuous => enabled && c.hint != null;
 
   void _schedule(double end) {
     _until = math.max(_until, end);
@@ -106,6 +123,7 @@ class KingsEffects extends ChangeNotifier {
     };
     _done = _doneGroups(_kings);
     _mistakes = c.mistakes;
+    _status = c.status;
   }
 
   Set<int> _doneGroups(Set<int> kings) {
@@ -190,11 +208,22 @@ class KingsEffects extends ChangeNotifier {
       end = math.max(end, t + errorDuration);
     }
 
+    // Victoire : une vague de pulsations, du premier roi au dernier.
+    if (c.status == GameStatus.won && _status != GameStatus.won) {
+      wonAt = t + 0.15;
+      for (final k in kings) {
+        ripples.add(KingsRipple(k, winStart(k ~/ n)));
+      }
+      end = math.max(end, t + winTotal(n));
+    }
+
     _kings = kings;
     _dots = dots;
     _done = done;
     _mistakes = c.mistakes;
+    _status = c.status;
     if (end > t) _schedule(end);
+    if (c.hint != null) _schedule(t);
   }
 
   @override

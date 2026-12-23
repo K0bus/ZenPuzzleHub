@@ -49,6 +49,8 @@ class _KingsGameState extends State<_KingsGame> {
     session: widget.session,
     controller: _c,
     frame: BoardFrame.none,
+    // Laisse la vague de victoire se jouer avant la carte de fin.
+    winDelay: const Duration(milliseconds: 1100),
     progress: (_) => ProgressLine(
       label: '${_c.kings.length} / ${_c.size} rois',
       value: _c.kings.length / _c.size,
@@ -180,7 +182,10 @@ class _KingsPainter extends CustomPainter {
     for (var i = 0; i < n * n; i++) {
       var color = ZenColors.regions[regions[i] % ZenColors.regions.length];
       if (hinted.contains(i)) {
-        color = Color.alphaBlend(ZenColors.amber.withValues(alpha: 0.6), color);
+        color = Color.alphaBlend(
+          ZenColors.amber.withValues(alpha: 0.35 + 0.3 * fx.hintPulse),
+          color,
+        );
       }
       if (c.errorCell == i) {
         color = Color.alphaBlend(
@@ -265,6 +270,30 @@ class _KingsPainter extends CustomPainter {
       );
     }
 
+    // 5b. Roi refusé pour conflit : un trait le relie aux rois qui le gênent.
+    final bad = c.errorCell;
+    if (bad != null) {
+      final grow = fx.phase(fx.errorAt, 0.25);
+      final from = cellCenter(bad);
+      final link = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = cs * 0.07
+        ..color = ZenColors.error.withValues(alpha: 0.85);
+      for (final k in c.conflicts(bad)) {
+        final to = cellCenter(k);
+        canvas.drawLine(from, Offset.lerp(from, to, grow)!, link);
+        canvas.drawCircle(
+          to,
+          cs * 0.42,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = cs * 0.05
+            ..color = ZenColors.error.withValues(alpha: 0.7 * grow),
+        );
+      }
+    }
+
     // 6. Ronds : posés à la main ou déduits d'un roi.
     for (var i = 0; i < n * n; i++) {
       if (c.marks[i] == KingMark.king || !c.hasDot(i)) continue;
@@ -297,10 +326,14 @@ class _KingsPainter extends CustomPainter {
     for (var i = 0; i < n * n; i++) {
       if (c.marks[i] != KingMark.king) continue;
       final drop = fx.phase(fx.kingAt[i], KingsEffects.dropDuration);
+      final win = fx.wonAt == null
+          ? 1.0
+          : fx.phase(fx.winStart(i ~/ n), KingsEffects.winPulse);
       _paintCrown(
         canvas,
         cellCenter(i),
         cs,
+        scale: 1 + 0.22 * math.sin(math.pi * win),
         dy: -cs * 0.55 * (1 - Curves.bounceOut.transform(drop)),
         opacity: math.min(1, drop * 6),
       );

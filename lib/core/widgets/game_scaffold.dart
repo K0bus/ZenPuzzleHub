@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,6 +58,7 @@ class GameScaffold extends ConsumerStatefulWidget {
     this.bottom,
     this.frame = BoardFrame.tight,
     this.livesStyle = LivesStyle.dots,
+    this.winDelay = Duration.zero,
   });
 
   final GameSession session;
@@ -80,6 +83,10 @@ class GameScaffold extends ConsumerStatefulWidget {
   final BoardFrame frame;
   final LivesStyle livesStyle;
 
+  /// Temps laissé au plateau pour sa célébration avant la carte de victoire
+  /// (ignoré quand l'utilisateur réduit les animations).
+  final Duration winDelay;
+
   @override
   ConsumerState<GameScaffold> createState() => _GameScaffoldState();
 }
@@ -87,6 +94,8 @@ class GameScaffold extends ConsumerStatefulWidget {
 class _GameScaffoldState extends ConsumerState<GameScaffold> {
   GameStatus _lastStatus = GameStatus.playing;
   WinReward _reward = const WinReward();
+  bool _endVisible = false;
+  Timer? _endTimer;
 
   @override
   void initState() {
@@ -96,6 +105,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
 
   @override
   void dispose() {
+    _endTimer?.cancel();
     widget.controller.removeListener(_onChange);
     super.dispose();
   }
@@ -104,11 +114,19 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
     final c = widget.controller;
     if (c.status == _lastStatus) return;
     _lastStatus = c.status;
+    _endVisible = true;
     if (c.status == GameStatus.won) {
       Haptics.success();
       _reward = ref
           .read(progressProvider.notifier)
           .recordWin(widget.session, c.elapsed, perfect: c.perfect);
+      if (widget.winDelay > Duration.zero &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        _endVisible = false;
+        _endTimer = Timer(widget.winDelay, () {
+          if (mounted) setState(() => _endVisible = true);
+        });
+      }
     } else if (c.status == GameStatus.lost) {
       Haptics.error();
     }
@@ -306,11 +324,11 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
             ),
             Positioned.fill(
               child: IgnorePointer(
-                ignoring: !c.isOver,
+                ignoring: !(c.isOver && _endVisible),
                 child: AnimatedOpacity(
-                  opacity: c.isOver ? 1 : 0,
+                  opacity: c.isOver && _endVisible ? 1 : 0,
                   duration: const Duration(milliseconds: 260),
-                  child: c.isOver
+                  child: c.isOver && _endVisible
                       ? Material(
                           type: MaterialType.transparency,
                           child: GameOverlay(

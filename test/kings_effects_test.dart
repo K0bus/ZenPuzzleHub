@@ -80,4 +80,37 @@ void main() {
     expect(fx.isAnimating, isFalse);
     expect(fx.phase(123, 1), 1);
   });
+
+  testWidgets('la victoire lance une vague, un roi après l’autre', (
+    tester,
+  ) async {
+    final fx = KingsEffects(c, vsync: tester);
+    addTearDown(fx.dispose);
+    for (var r = 0; r < p.size; r++) {
+      c.longPress(r * p.size + p.solution[r]);
+    }
+    expect(c.isOver, isTrue);
+    expect(fx.wonAt, isNotNull);
+    expect(
+      fx.winStart(1) - fx.winStart(0),
+      closeTo(KingsEffects.winStagger, 1e-9),
+    );
+    await tester.pump();
+    await tester.pump(Duration(seconds: KingsEffects.winTotal(p.size).ceil()));
+    expect(fx.isAnimating, isFalse);
+  });
+
+  testWidgets('l’indice respire tant qu’il est affiché', (tester) async {
+    final fx = KingsEffects(c, vsync: tester);
+    addTearDown(fx.dispose);
+    c.showHint();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(fx.isAnimating, isTrue);
+    expect(fx.hintPulse, inInclusiveRange(0, 1));
+    c.clearHint();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(fx.isAnimating, isFalse);
+  });
 }
