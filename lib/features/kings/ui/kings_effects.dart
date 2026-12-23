@@ -23,8 +23,7 @@ class KingsRipple {
 /// Si [enabled] est faux (réglage « réduire les animations »), aucune date
 /// n'est posée : tout est dessiné directement dans son état final.
 class KingsEffects extends ChangeNotifier {
-  KingsEffects(this.c, {required TickerProvider vsync, this.enabled = true})
-    : _vsync = vsync {
+  KingsEffects(this.c, this._vsync, {this.enabled = true}) {
     _snapshot();
     c.addListener(_onController);
   }

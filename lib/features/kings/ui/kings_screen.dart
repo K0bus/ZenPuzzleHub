@@ -89,7 +89,7 @@ class _Board extends StatefulWidget {
 }
 
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
-  late final KingsEffects _fx = KingsEffects(c, vsync: this);
+  late final KingsEffects _fx = KingsEffects(c, this);
 
   /// Pendant un glisser : vrai si on pose des ronds, faux si on les efface.
   bool _adding = true;
@@ -250,8 +250,7 @@ class _KingsPainter extends CustomPainter {
       final cells = fx.groupCells(e.key);
       final step = 0.4 / cells.length;
       for (var j = 0; j < cells.length; j++) {
-        final local =
-            (fx.now - e.value - j * step) / KingsEffects.haloDuration;
+        final local = (fx.now - e.value - j * step) / KingsEffects.haloDuration;
         if (!fx.enabled || local <= 0 || local >= 1) continue;
         canvas.drawRect(
           cellRect(cells[j]),
@@ -341,9 +340,7 @@ class _KingsPainter extends CustomPainter {
         cellCenter(i),
         cs * 0.09 * Curves.easeOutBack.transform(f),
         Paint()
-          ..color = ZenColors.ink.withValues(
-            alpha: (manual ? 0.7 : 0.4) * f,
-          ),
+          ..color = ZenColors.ink.withValues(alpha: (manual ? 0.7 : 0.4) * f),
       );
     }
 

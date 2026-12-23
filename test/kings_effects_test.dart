@@ -24,8 +24,7 @@ void main() {
   testWidgets('un roi posé lance les effets puis le ticker s’arrête', (
     tester,
   ) async {
-    final fx = KingsEffects(c, vsync: tester);
-    addTearDown(fx.dispose);
+    final fx = KingsEffects(c, tester);
     final king = p.solution[0];
     c.longPress(king);
     expect(fx.kingAt.containsKey(king), isTrue);
@@ -35,57 +34,62 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(fx.isAnimating, isFalse);
     expect(fx.phase(fx.kingAt[king], KingsEffects.dropDuration), 1);
+    // Le ticker doit être libéré avant la fin du test.
+    fx.dispose();
   });
 
   testWidgets('les ronds déduits apparaissent en cascade depuis le roi', (
     tester,
   ) async {
-    final fx = KingsEffects(c, vsync: tester);
-    addTearDown(fx.dispose);
+    final fx = KingsEffects(c, tester);
     c.longPress(p.solution[0]);
     final starts = fx.dotAt.values.toList()..sort();
     expect(starts, isNotEmpty);
     expect(starts.first, greaterThanOrEqualTo(KingsEffects.landAfter * 0.6));
     expect(starts.last, greaterThan(starts.first));
+    // Le ticker doit être libéré avant la fin du test.
+    fx.dispose();
   });
 
   testWidgets('la ligne, la colonne et la couleur du roi sont complétées', (
     tester,
   ) async {
-    final fx = KingsEffects(c, vsync: tester);
-    addTearDown(fx.dispose);
+    final fx = KingsEffects(c, tester);
     final king = p.solution[0];
     c.longPress(king);
     final n = p.size;
     expect(fx.doneAt.keys.toSet(), {0, n + king, 2 * n + p.regions[king]});
     expect(fx.groupCells(0), [for (var k = 0; k < n; k++) k]);
+    // Le ticker doit être libéré avant la fin du test.
+    fx.dispose();
   });
 
   testWidgets('un roi refusé date l’erreur', (tester) async {
-    final fx = KingsEffects(c, vsync: tester);
-    addTearDown(fx.dispose);
+    final fx = KingsEffects(c, tester);
     c.longPress(wrongCell());
     expect(fx.errorAt, isNotNull);
     expect(fx.kingAt, isEmpty);
+    // Le ticker doit être libéré avant la fin du test.
+    fx.dispose();
   });
 
   testWidgets('sans animations, rien n’est daté et tout est final', (
     tester,
   ) async {
-    final fx = KingsEffects(c, vsync: tester, enabled: false);
-    addTearDown(fx.dispose);
+    final fx = KingsEffects(c, tester, enabled: false);
     c.longPress(p.solution[0]);
     expect(fx.kingAt, isEmpty);
     expect(fx.dotAt, isEmpty);
     expect(fx.isAnimating, isFalse);
     expect(fx.phase(123, 1), 1);
+    // Le ticker doit être libéré avant la fin du test.
+    fx.dispose();
   });
 
   testWidgets('la victoire lance une vague, un roi après l’autre', (
     tester,
   ) async {
-    final fx = KingsEffects(c, vsync: tester);
-    addTearDown(fx.dispose);
+    final fx = KingsEffects(c, tester);
     for (var r = 0; r < p.size; r++) {
       c.longPress(r * p.size + p.solution[r]);
     }
@@ -98,11 +102,12 @@ void main() {
     await tester.pump();
     await tester.pump(Duration(seconds: KingsEffects.winTotal(p.size).ceil()));
     expect(fx.isAnimating, isFalse);
+    // Le ticker doit être libéré avant la fin du test.
+    fx.dispose();
   });
 
   testWidgets('l’indice respire tant qu’il est affiché', (tester) async {
-    final fx = KingsEffects(c, vsync: tester);
-    addTearDown(fx.dispose);
+    final fx = KingsEffects(c, tester);
     c.showHint();
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
@@ -112,5 +117,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(fx.isAnimating, isFalse);
+    // Le ticker doit être libéré avant la fin du test.
+    fx.dispose();
   });
 }
