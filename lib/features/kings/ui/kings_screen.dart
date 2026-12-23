@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
@@ -10,6 +11,7 @@ import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/kings_engine.dart';
 import '../state/kings_controller.dart';
+import '../state/kings_prefs.dart';
 import 'kings_effects.dart';
 
 class KingsScreen extends StatelessWidget {
@@ -25,17 +27,17 @@ class KingsScreen extends StatelessWidget {
   );
 }
 
-class _KingsGame extends StatefulWidget {
+class _KingsGame extends ConsumerStatefulWidget {
   const _KingsGame({required this.session, required this.puzzle});
 
   final GameSession session;
   final KingsPuzzle puzzle;
 
   @override
-  State<_KingsGame> createState() => _KingsGameState();
+  ConsumerState<_KingsGame> createState() => _KingsGameState();
 }
 
-class _KingsGameState extends State<_KingsGame> {
+class _KingsGameState extends ConsumerState<_KingsGame> {
   late final KingsController _c = KingsController(widget.puzzle);
 
   @override
@@ -45,28 +47,42 @@ class _KingsGameState extends State<_KingsGame> {
   }
 
   @override
-  Widget build(BuildContext context) => GameScaffold(
-    session: widget.session,
-    controller: _c,
-    frame: BoardFrame.none,
-    // Laisse la vague de victoire se jouer avant la carte de fin.
-    winDelay: const Duration(milliseconds: 1100),
-    progress: (_) => ProgressLine(
-      label: '${_c.kings.length} / ${_c.size} rois',
-      value: _c.kings.length / _c.size,
-    ),
-    help: 'Touche : repère · double touche : roi · glisse : repères',
-    board: ListenableBuilder(
-      listenable: _c,
-      builder: (context, _) => _Board(c: _c),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final patterns = ref.watch(kingsPatternsProvider);
+    return GameScaffold(
+      session: widget.session,
+      controller: _c,
+      frame: BoardFrame.none,
+      // Laisse la vague de victoire se jouer avant la carte de fin.
+      winDelay: const Duration(milliseconds: 1100),
+      progress: (_) => ProgressLine(
+        label: '${_c.kings.length} / ${_c.size} rois',
+        value: _c.kings.length / _c.size,
+      ),
+      help: 'Touche : repère · double touche : roi · glisse : repères',
+      actions: () => [
+        GameAction(
+          icon: Icons.texture_rounded,
+          label: 'Motifs',
+          active: patterns,
+          onTap: ref.read(kingsPatternsProvider.notifier).toggle,
+        ),
+      ],
+      board: ListenableBuilder(
+        listenable: _c,
+        builder: (context, _) => _Board(c: _c, patterns: patterns),
+      ),
+    );
+  }
 }
 
 class _Board extends StatefulWidget {
-  const _Board({required this.c});
+  const _Board({required this.c, required this.patterns});
 
   final KingsController c;
+
+  /// Dessine un motif par zone en plus de sa couleur.
+  final bool patterns;
 
   @override
   State<_Board> createState() => _BoardState();
@@ -143,7 +159,12 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           onPanEnd: (_) => _last = null,
           child: CustomPaint(
             size: Size.square(side),
-            painter: _KingsPainter(c, _fx, Theme.of(context).colorScheme),
+            painter: _KingsPainter(
+              c,
+              _fx,
+              Theme.of(context).colorScheme,
+              patterns: widget.patterns,
+            ),
           ),
         );
       },
@@ -152,12 +173,13 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
 }
 
 class _KingsPainter extends CustomPainter {
-  _KingsPainter(this.c, this.fx, this.scheme)
+  _KingsPainter(this.c, this.fx, this.scheme, {required this.patterns})
     : super(repaint: Listenable.merge([c, fx]));
 
   final KingsController c;
   final KingsEffects fx;
   final ColorScheme scheme;
+  final bool patterns;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -169,10 +191,8 @@ class _KingsPainter extends CustomPainter {
       Offset.zero & size,
       const Radius.circular(12),
     );
-    Rect cellRect(int i) =>
-        Rect.fromLTWH((i % n) * cs, (i ~/ n) * cs, cs, cs);
-    Offset cellCenter(int i) =>
-        Offset((i % n + 0.5) * cs, (i ~/ n + 0.5) * cs);
+    Rect cellRect(int i) => Rect.fromLTWH((i % n) * cs, (i ~/ n) * cs, cs, cs);
+    Offset cellCenter(int i) => Offset((i % n + 0.5) * cs, (i ~/ n + 0.5) * cs);
 
     canvas.save();
     canvas.clipRRect(outer);
@@ -194,6 +214,23 @@ class _KingsPainter extends CustomPainter {
         );
       }
       canvas.drawRect(cellRect(i), Paint()..color = color);
+    }
+
+    // 1b. Motifs d'accessibilité : un par zone, en plus de la couleur.
+    if (patterns) {
+      final ink = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, cs * 0.028)
+        ..strokeCap = StrokeCap.round
+        ..color = ZenColors.ink.withValues(alpha: 0.22);
+      for (var i = 0; i < n * n; i++) {
+        final r = cellRect(i);
+        canvas.save();
+        canvas.clipRect(r);
+        canvas.translate(r.left, r.top);
+        _paintPattern(canvas, regions[i], cs, ink);
+        canvas.restore();
+      }
     }
 
     // 2. Cases exclues : éclaircies, pour que les cases encore libres
@@ -364,6 +401,65 @@ class _KingsPainter extends CustomPainter {
     );
   }
 
+  /// Motif d'une zone, dessiné dans une case de côté [cs] dont l'origine est
+  /// en (0, 0). L'écart divise [cs] : les traits se prolongent d'une case à
+  /// l'autre à l'intérieur d'une même zone.
+  void _paintPattern(Canvas canvas, int region, double cs, Paint ink) {
+    final s = cs / 4;
+    switch (region % 8) {
+      case 0: // diagonales /
+        for (var k = 1; k < 8; k++) {
+          canvas.drawLine(Offset(k * s, 0), Offset(0, k * s), ink);
+        }
+      case 1: // diagonales \
+        for (var k = -3; k < 4; k++) {
+          canvas.drawLine(Offset(k * s, 0), Offset(k * s + cs, cs), ink);
+        }
+      case 2: // horizontales
+        for (var k = 1; k < 4; k++) {
+          canvas.drawLine(Offset(0, k * s), Offset(cs, k * s), ink);
+        }
+      case 3: // verticales
+        for (var k = 1; k < 4; k++) {
+          canvas.drawLine(Offset(k * s, 0), Offset(k * s, cs), ink);
+        }
+      case 4: // quadrillage
+        for (var k = 1; k < 4; k++) {
+          canvas.drawLine(Offset(0, k * s), Offset(cs, k * s), ink);
+          canvas.drawLine(Offset(k * s, 0), Offset(k * s, cs), ink);
+        }
+      case 5: // petites croix
+        for (final cx in [s, 3 * s]) {
+          for (final cy in [s, 3 * s]) {
+            final d = s * 0.35;
+            final a = Offset(cx - d, cy - d), b = Offset(cx + d, cy + d);
+            canvas.drawLine(a, b, ink);
+            canvas.drawLine(Offset(a.dx, b.dy), Offset(b.dx, a.dy), ink);
+          }
+        }
+      case 6: // losange
+        final h = cs / 2;
+        canvas.drawPath(
+          Path()
+            ..moveTo(h, cs * 0.1)
+            ..lineTo(cs * 0.9, h)
+            ..lineTo(h, cs * 0.9)
+            ..lineTo(cs * 0.1, h)
+            ..close(),
+          ink,
+        );
+      default: // ondulations
+        for (final y in [cs * 0.33, cs * 0.67]) {
+          final path = Path()..moveTo(0, y);
+          for (var k = 0; k < 4; k++) {
+            path.lineTo(k * s + s / 2, y + (k.isEven ? -s * 0.3 : s * 0.3));
+          }
+          path.lineTo(cs, y);
+          canvas.drawPath(path, ink);
+        }
+    }
+  }
+
   /// Avancement d'un rond (0 tant qu'il attend son tour dans la cascade).
   double _dotPhase(int i) => fx.phase(fx.dotAt[i], KingsEffects.dotDuration);
 
@@ -425,5 +521,8 @@ class _KingsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_KingsPainter old) =>
-      old.c != c || old.fx != fx || old.scheme != scheme;
+      old.c != c ||
+      old.fx != fx ||
+      old.scheme != scheme ||
+      old.patterns != patterns;
 }
