@@ -66,3 +66,6 @@ key.properties
 
 # Gros binaires d'origine (APK 0.1.0 reconstitué) : gardé hors du dépôt
 recovered/*.apk
+
+# Exception : clé de test publique des APK de CI (voir android/app/build.gradle.kts)
+!android/ci-test.keystore

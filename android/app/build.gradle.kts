@@ -7,7 +7,10 @@ plugins {
 }
 
 // Signature de publication : renseigner android/key.properties (non versionné).
-// Sans ce fichier, la version release est signée avec la clé de debug.
+// Sans ce fichier, la version release est signée avec la clé de TEST publique
+// (android/ci-test.keystore) : les APK de CI et de debug gardent la même
+// signature d'un build à l'autre et se mettent à jour par-dessus l'existant.
+// Cette clé est publique : jamais pour une vraie publication.
 val keyProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -46,12 +49,21 @@ android {
                 keyPassword = keyProperties.getProperty("keyPassword")
             }
         }
+        create("ciTest") {
+            storeFile = rootProject.file("ci-test.keystore")
+            storePassword = "android"
+            keyAlias = "zenpuzzlehub-ci"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("ciTest")
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
-                ?: signingConfigs.getByName("debug")
+                ?: signingConfigs.getByName("ciTest")
         }
     }
 }

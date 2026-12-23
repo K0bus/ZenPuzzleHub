@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Clé de TEST publique (mot de passe « android ») : sert à signer les APK de CI
+# pour qu'ils se mettent à jour entre eux. Jamais pour une vraie publication.
+!ci-test.keystore
