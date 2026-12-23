@@ -87,45 +87,101 @@ class ArrowsView {
     ];
   }
 
-  Offset _grid(List<Offset> t, double s) {
-    final i = s.floor().clamp(0, t.length - 2);
-    return Offset.lerp(t[i], t[i + 1], s - i)!;
-  }
-
-  Offset _along(List<Offset> t, double s) {
-    final p = _grid(t, s);
-    return at(p.dx, p.dy);
-  }
-
-  /// Points du tracé entre s0 et s1. Au passage d'une case à l'autre, si la
-  /// hauteur change, la flèche monte ou descend la marche à la verticale,
-  /// collée à l'arête du cube.
-  List<Offset> _stroke(List<Offset> t, double s0, double s1) {
-    final pts = [_along(t, s0)];
-    var s = s0;
-    while (s < s1) {
-      // Prochaine arête de case (à mi-chemin entre deux points de grille).
-      final edge = (s - 0.5).floor() + 1.5;
-      // Prochain coin possible (centre de case) : on y passe toujours, pour
-      // que les virages restent à angle droit.
-      final corner = s.floor() + 1.0;
-      final next = math.min(math.min(edge, corner), s1);
-      if (next == edge && edge < s1) {
-        final g = _grid(t, edge);
-        final before = _grid(t, edge - 0.01), after = _grid(t, edge + 0.01);
-        final h0 = puzzle.height(before.dx, before.dy);
-        final h1 = puzzle.height(after.dx, after.dy);
-        pts.add(_at3(g.dx, g.dy, h0));
-        if (h1 != h0) pts.add(_at3(g.dx, g.dy, h1));
-      } else {
-        pts.add(_along(t, next));
+  /// Parcours d'une flèche en 3D : à chaque sommet, la position dans la grille
+  /// (ligne, colonne), la hauteur et l'abscisse curviligne `s`.
+  ///
+  /// La flèche garde sa hauteur tant qu'elle n'est pas sur une autre case :
+  /// d'une case à sa voisine, elle monte ou descend la marche à la verticale,
+  /// sur l'arête. Hors du volume, elle poursuit à la hauteur de sa dernière
+  /// case, en vol : elle ne retombe jamais derrière le terrain.
+  /// Chaque tronçon reste dans une seule case (on coupe à chaque arête), ce
+  /// qui permet de le trier avec les cubes.
+  List<_Vertex> _route(Arrow a) {
+    final n = puzzle.size;
+    final t = _track(a);
+    final hs = List<double?>.filled(t.length, null);
+    for (var i = 0; i < t.length; i++) {
+      final r = t[i].dx.round(), c = t[i].dy.round();
+      final inside = r >= 0 && c >= 0 && r < n && c < n;
+      final h = puzzle.relief && inside ? puzzle.heights[r * n + c] : 0;
+      if (!puzzle.relief || h > 0) hs[i] = h.toDouble();
+    }
+    double? last;
+    for (var i = 0; i < hs.length; i++) {
+      hs[i] ??= last;
+      last = hs[i];
+    }
+    for (var i = hs.length - 2; i >= 0; i--) {
+      hs[i] ??= hs[i + 1];
+    }
+    final v = <_Vertex>[];
+    for (var i = 0; i < t.length; i++) {
+      final h = hs[i] ?? 0;
+      v.add((s: i.toDouble(), r: t[i].dx, c: t[i].dy, h: h));
+      if (i + 1 < t.length) {
+        final mr = (t[i].dx + t[i + 1].dx) / 2;
+        final mc = (t[i].dy + t[i + 1].dy) / 2;
+        final next = hs[i + 1] ?? 0;
+        v.add((s: i + 0.5, r: mr, c: mc, h: h));
+        if (next != h) v.add((s: i + 0.5, r: mr, c: mc, h: next));
       }
-      s = next == s ? s + 0.01 : next;
+    }
+    return v;
+  }
+
+  /// Point du parcours à l'abscisse `s`.
+  _Vertex _pointAt(List<_Vertex> v, double s) {
+    final x = s.clamp(0.0, v.last.s).toDouble();
+    for (var i = 0; i + 1 < v.length; i++) {
+      final a = v[i], b = v[i + 1];
+      if (a.s == b.s || x < a.s || x > b.s) continue;
+      final k = (x - a.s) / (b.s - a.s);
+      return (
+        s: x,
+        r: a.r + (b.r - a.r) * k,
+        c: a.c + (b.c - a.c) * k,
+        h: a.h + (b.h - a.h) * k,
+      );
+    }
+    return v.last;
+  }
+
+  /// Sommets du parcours entre s0 et s1. Une marche (deux sommets de même
+  /// `s`) n'est gardée que si elle est entièrement dans l'intervalle.
+  List<_Vertex> _cut(List<_Vertex> v, double s0, double s1) {
+    final pts = <_Vertex>[];
+    void add(_Vertex p) {
+      if (pts.isEmpty ||
+          pts.last.r != p.r ||
+          pts.last.c != p.c ||
+          pts.last.h != p.h) {
+        pts.add(p);
+      }
+    }
+
+    for (var i = 0; i + 1 < v.length; i++) {
+      final a = v[i], b = v[i + 1];
+      if (a.s == b.s) {
+        if (a.s > s0 && a.s < s1) {
+          add(a);
+          add(b);
+        }
+        continue;
+      }
+      if (b.s <= s0 || a.s >= s1) continue;
+      add(_pointAt(v, math.max(s0, a.s)));
+      add(_pointAt(v, math.min(s1, b.s)));
     }
     return pts;
   }
 
-  /// Dessine le plateau.
+  /// Rang de profondeur de la case qui porte ce point (les arêtes vont à la
+  /// case de derrière) : plus il est petit, plus on est loin de l'écran.
+  static int _depth(double r, double c) => (r - 0.5).ceil() + (c - 0.5).ceil();
+
+  /// Dessine le plateau. Cubes et flèches sont tous triés de l'arrière vers
+  /// l'avant (algorithme du peintre) : un cube masque ce qui passe derrière
+  /// lui, une flèche reste visible sur le cube qui la porte.
   void paint(
     Canvas canvas, {
     required Color dot,
@@ -138,23 +194,25 @@ class ArrowsView {
   }) {
     final n = puzzle.size;
     final relief = puzzle.relief;
+    final ops = <_Op>[];
     if (relief) {
-      _paintCubes(canvas, dot);
+      _addCubes(ops, dot);
     } else {
       for (var i = 0; i < n * n; i++) {
         if (puzzle.heights[i] > 0) {
-          canvas.drawCircle(center(i), cell * 0.06, Paint()..color = dot);
+          final p = center(i);
+          ops.add(
+            _Op(
+              -1,
+              (cv) => cv.drawCircle(p, cell * 0.06, Paint()..color = dot),
+            ),
+          );
         }
       }
     }
-    int depth(Arrow a) => a.head ~/ n + a.head % n;
-    final order = relief
-        ? ([...puzzle.arrows]..sort((a, b) => depth(a).compareTo(depth(b))))
-        : puzzle.arrows;
-    for (final a in order) {
+    for (final a in puzzle.arrows) {
       final t = leaving[a.id];
       if (removed.contains(a.id) && t == null) continue;
-      final track = _track(a);
       final len = a.cells.length - 1.0;
       var shift = 0.0;
       var opacity = 1.0;
@@ -167,32 +225,82 @@ class ArrowsView {
       var c = color;
       if (hinted.contains(a.head)) c = ZenColors.amber;
       if (blocked == a.id) c = ZenColors.error;
-      final paint = Paint()
-        ..color = c.withValues(alpha: opacity)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = cell * 0.17
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      final s0 = 1 - 0.28 + shift, s1 = 1 + len + 0.1 + shift;
-      final pts = _stroke(track, s0, s1);
-      final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-      for (final p in pts.skip(1)) {
-        path.lineTo(p.dx, p.dy);
-      }
-      canvas.drawPath(path, paint);
-      final tip = _along(track, s1 + 0.28);
-      final back = _along(track, s1 - 0.05);
-      final u = tip - back;
-      final dir = u.distance == 0 ? Offset.zero : u / u.distance;
-      final normal = Offset(-dir.dy, dir.dx) * cell * 0.25;
-      final head = Path()
-        ..moveTo(tip.dx, tip.dy)
-        ..lineTo(back.dx + normal.dx, back.dy + normal.dy)
-        ..lineTo(back.dx - normal.dx, back.dy - normal.dy)
-        ..close();
-      canvas.drawPath(head, Paint()..color = paint.color);
+      _addArrow(
+        ops,
+        a,
+        color: c.withValues(alpha: opacity),
+        s0: 1 - 0.28 + shift,
+        s1: 1 + len + 0.1 + shift,
+      );
+    }
+    final order = [for (var i = 0; i < ops.length; i++) i]
+      ..sort((x, y) {
+        final d = ops[x].key.compareTo(ops[y].key);
+        return d != 0 ? d : x.compareTo(y);
+      });
+    for (final i in order) {
+      ops[i].draw(canvas);
     }
   }
+
+  void _addArrow(
+    List<_Op> ops,
+    Arrow a, {
+    required Color color,
+    required double s0,
+    required double s1,
+  }) {
+    final route = _route(a);
+    final pts = _cut(route, s0, s1);
+    if (pts.length < 2) return;
+    final faded = color.a < 1;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = cell * 0.17
+      // Les raccords arrondis se verraient en transparence.
+      ..strokeCap = faded ? StrokeCap.butt : StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    Offset sp(_Vertex p) => _at3(p.r, p.c, p.h);
+    // À plat, un seul trait ; en relief, un morceau par case.
+    var path = Path()..moveTo(sp(pts.first).dx, sp(pts.first).dy);
+    var key = _keyOf(pts.first, pts[1]);
+    void flush() {
+      final done = path;
+      ops.add(_Op(key + 0.5, (cv) => cv.drawPath(done, paint)));
+    }
+
+    for (var i = 1; i < pts.length; i++) {
+      final k = _keyOf(pts[i - 1], pts[i]);
+      if (puzzle.relief && k != key) {
+        flush();
+        key = k;
+        path = Path()..moveTo(sp(pts[i - 1]).dx, sp(pts[i - 1]).dy);
+      }
+      path.lineTo(sp(pts[i]).dx, sp(pts[i]).dy);
+    }
+    flush();
+
+    final tipV = _pointAt(route, s1 + 0.28), backV = _pointAt(route, s1 - 0.05);
+    final tip = sp(tipV), back = sp(backV);
+    final u = tip - back;
+    final dir = u.distance == 0 ? Offset.zero : u / u.distance;
+    final normal = Offset(-dir.dy, dir.dx) * cell * 0.25;
+    final head = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(back.dx + normal.dx, back.dy + normal.dy)
+      ..lineTo(back.dx - normal.dx, back.dy - normal.dy)
+      ..close();
+    final headKey = puzzle.relief
+        ? math.max(_depth(tipV.r, tipV.c), _depth(backV.r, backV.c))
+        : 0;
+    ops.add(
+      _Op(headKey + 0.5, (cv) => cv.drawPath(head, Paint()..color = color)),
+    );
+  }
+
+  double _keyOf(_Vertex a, _Vertex b) =>
+      _depth((a.r + b.r) / 2, (a.c + b.c) / 2).toDouble();
 
   /// Le dessus des cubes s'éclaircit avec la hauteur.
   static const _topLow = Color(0xFF2E2C28);
@@ -201,13 +309,13 @@ class ArrowsView {
   static const _rightColor = Color(0xFF2E2C28);
   static const _edgeColor = Color(0xFF4C4942);
 
-  /// Les colonnes de cubes, de l'arrière vers l'avant.
-  void _paintCubes(Canvas canvas, Color dot) {
+  /// Les colonnes de cubes, une opération de dessin chacune.
+  void _addCubes(List<_Op> ops, Color dot) {
     final n = puzzle.size;
     final cells = [
       for (var i = 0; i < n * n; i++)
         if (puzzle.heights[i] > 0) i,
-    ]..sort((a, b) => (a ~/ n + a % n).compareTo(b ~/ n + b % n));
+    ];
     final edge = Paint()
       ..color = _edgeColor
       ..style = PaintingStyle.stroke
@@ -220,7 +328,7 @@ class ArrowsView {
       ..lineTo(p[3].dx, p[3].dy)
       ..close();
     final maxH = puzzle.heights.fold(1, math.max);
-    for (final i in cells) {
+    void paintCube(Canvas canvas, int i) {
       final r = (i ~/ n).toDouble(), c = (i % n).toDouble();
       final h = puzzle.heights[i].toDouble();
       // Face avant gauche (côté r + ½) et avant droite (côté c + ½).
@@ -271,5 +379,19 @@ class ArrowsView {
       canvas.drawPath(top, edge);
       canvas.drawCircle(_at3(r, c, h), cell * 0.07, Paint()..color = dot);
     }
+
+    for (final i in cells) {
+      ops.add(_Op((i ~/ n + i % n).toDouble(), (cv) => paintCube(cv, i)));
+    }
   }
+}
+
+typedef _Vertex = ({double s, double r, double c, double h});
+
+/// Une opération de dessin, à tracer selon sa profondeur.
+class _Op {
+  _Op(this.key, this.draw);
+
+  final double key;
+  final void Function(Canvas) draw;
 }
