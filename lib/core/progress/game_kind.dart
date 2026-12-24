@@ -184,6 +184,26 @@ enum GameKind {
     winMessage: 'Tout est d’une seule couleur. Respire.',
     loseMessage: 'Les coups sont épuisés. On respire et on reprend ?',
     color: Color(0xFF5BB5D9),
+  ),
+  binary(
+    title: 'Binaire',
+    tagline: 'Soleil et lune, en équilibre',
+    rules:
+        'Remplis la grille de soleils et de lunes : jamais plus de deux '
+        'identiques à la suite, autant de chaque par ligne et par colonne, '
+        'et aucune ligne ni colonne en double.',
+    winMessage: 'Soleils et lunes en équilibre. Respire.',
+    loseMessage: 'La grille est déséquilibrée. On respire et on reprend ?',
+    color: Color(0xFF8A8FE8),
+    variants: [
+      GameVariant('classic', 'Classique', 'Soleils et lunes'),
+      GameVariant(
+        'signs',
+        'Signes',
+        '= même symbole, × symboles différents',
+        unlockLevel: 3,
+      ),
+    ],
   );
 
   const GameKind({
@@ -222,6 +242,7 @@ enum GameKind {
     slide,
     flood,
     sudoku,
+    binary,
   ];
 
   GameVariant twist(String id) =>
