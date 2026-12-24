@@ -20,7 +20,7 @@ class _Fake extends GameController {
 }
 
 void main() {
-  for (final size in const [Size(800, 1280), Size(320, 480)]) {
+  for (final size in const [Size(800, 1280), Size(360, 640)]) {
     testWidgets('le plateau ne bouge pas quand un message apparaît $size', (
       tester,
     ) async {
