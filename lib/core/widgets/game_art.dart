@@ -333,13 +333,12 @@ class _ArtPainter extends CustomPainter {
           Path.combine(
             PathOperation.difference,
             Path()..addOval(Rect.fromCircle(center: m, radius: s * 0.13)),
-            Path()
-              ..addOval(
-                Rect.fromCircle(
-                  center: m + Offset(s * 0.05, -s * 0.03),
-                  radius: s * 0.11,
-                ),
+            Path()..addOval(
+              Rect.fromCircle(
+                center: m + Offset(s * 0.05, -s * 0.03),
+                radius: s * 0.11,
               ),
+            ),
           ),
           Paint()..color = const Color(0xFF8FA3E8),
         );
