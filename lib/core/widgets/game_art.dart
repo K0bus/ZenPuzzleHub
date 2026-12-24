@@ -369,6 +369,40 @@ class _ArtPainter extends CustomPainter {
             ..close(),
           Paint()..color = const Color(0xFF3B2A0A),
         );
+      case GameKind.hashi:
+        final pts = [
+          Offset(s * 0.27, s * 0.3),
+          Offset(s * 0.73, s * 0.3),
+          Offset(s * 0.27, s * 0.7),
+          Offset(s * 0.73, s * 0.7),
+        ];
+        final bridge = line(const Color(0xFF9A9AA3), 0.02);
+        for (final dy in [-s * 0.018, s * 0.018]) {
+          canvas.drawLine(
+            pts[0] + Offset(0, dy),
+            pts[1] + Offset(0, dy),
+            bridge,
+          );
+        }
+        canvas.drawLine(pts[0], pts[2], bridge);
+        canvas.drawLine(pts[1], pts[3], line(ZenColors.jade, 0.02));
+        for (var i = 0; i < 4; i++) {
+          canvas.drawCircle(
+            pts[i],
+            s * 0.085,
+            Paint()
+              ..color = i == 1 || i == 3
+                  ? ZenColors.jade
+                  : const Color(0xFF2C2C33),
+          );
+          _text(
+            canvas,
+            const ['3', '2', '2', '1'][i],
+            pts[i],
+            s * 0.1,
+            i == 1 || i == 3 ? ZenColors.ink : const Color(0xFFD8D8DE),
+          );
+        }
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()

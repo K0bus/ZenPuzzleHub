@@ -215,6 +215,17 @@ enum GameKind {
     winMessage: 'Chaque arbre a son abri. Respire.',
     loseMessage: 'Le camp est un peu encombré. On respire et on reprend ?',
     color: Color(0xFF7DB36B),
+  ),
+  hashi(
+    title: 'Ponts',
+    tagline: 'Relier les îles, un pont à la fois',
+    rules:
+        'Relie les îles par des ponts droits, un ou deux au plus entre deux '
+        'îles, sans croisement. Chaque île reçoit exactement son nombre de '
+        'ponts, et toutes forment un seul réseau.',
+    winMessage: 'Toutes les îles sont reliées. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFF5FB0A8),
   );
 
   const GameKind({
@@ -255,6 +266,7 @@ enum GameKind {
     sudoku,
     binary,
     tents,
+    hashi,
   ];
 
   GameVariant twist(String id) =>
