@@ -91,8 +91,8 @@ class _PipesGameState extends State<_PipesGame> {
   );
 }
 
-/// Plateau : un seul `AnimationController` fait couler le liquide, onduler
-/// sa surface et jouer la célébration ; tout est peint par un seul painter.
+/// Plateau : un seul `AnimationController` fait couler le liquide et jouer la
+/// vague de victoire ; tout est peint par un seul painter.
 class _Board extends StatefulWidget {
   const _Board({required this.c});
 
@@ -119,7 +119,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   );
   late final List<int> _seenTaps = List.of(widget.c.taps);
   double _last = 0;
-  double? _winAt;
+  PipesWave? _wave;
+  bool _won = false;
   bool _reduced = false;
   bool _ready = false;
 
@@ -174,9 +175,13 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     }
     _syncTarget();
     if (_reduced) _flow.settle();
-    if (_c.status == GameStatus.won && _winAt == null) {
-      _winAt = _reduced ? null : _now;
-      if (!_reduced && !_anim.isAnimating) _anim.repeat();
+    if (_c.status == GameStatus.won && !_won) {
+      _won = true;
+      if (!_reduced) {
+        // Le liquide rejoint vite l'arrivée ; la vague part ensuite.
+        _flow.boost();
+        if (!_anim.isAnimating) _anim.repeat();
+      }
     }
   }
 
@@ -184,9 +189,16 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     final now = _now;
     _flow.tick(math.min(now - _last, 0.1));
     _last = now;
-    // Plus rien à animer une fois la célébration passée.
-    final w = _winAt;
-    if (w != null && now - w > pipesWinSeconds + 0.3) _anim.stop();
+    if (_won && _wave == null && _flow.sinkFull) {
+      final path = _flow.pathToSink();
+      _wave = (
+        index: {for (var k = 0; k < path.length; k++) path[k]: k},
+        start: now,
+      );
+    }
+    // Plus rien à animer une fois la vague passée.
+    final w = _wave;
+    if (w != null && now - w.start > pipesWaveSeconds + 0.2) _anim.stop();
   }
 
   void _tap(Offset p, double cs) {
@@ -221,7 +233,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
                   sinkRow: _c.puzzle.sinkRow,
                   turnStart: _turnStart,
                   time: () => _now,
-                  winTime: () => _winAt,
+                  wave: () => _wave,
                   scheme: scheme,
                   repaint: Listenable.merge([_anim, _c]),
                 ),
