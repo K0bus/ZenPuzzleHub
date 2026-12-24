@@ -16,10 +16,54 @@ class NumberSumController extends GameController {
   bool eraseMode = true;
   int? errorCell;
 
+  /// Lignes verrouillées : lignes `0..n-1`, colonnes `n..2n-1`.
+  final Set<int> lockedLines = {};
+
   int get size => puzzle.size;
 
   void toggleMode() {
     eraseMode = !eraseMode;
+    notifyListeners();
+  }
+
+  /// Identifiant de la ligne [r] pour le verrouillage.
+  int rowLine(int r) => r;
+
+  /// Identifiant de la colonne [c] pour le verrouillage.
+  int colLine(int c) => size + c;
+
+  List<int> lineCells(int line) =>
+      line < size ? rowCells(line) : colCells(line - size);
+
+  int lineTarget(int line) =>
+      line < size ? puzzle.rowTargets[line] : puzzle.colTargets[line - size];
+
+  bool isLineLocked(int line) => lockedLines.contains(line);
+
+  /// Une case est figée dès que sa ligne ou sa colonne est verrouillée.
+  bool isCellLocked(int cell) =>
+      lockedLines.contains(cell ~/ size) ||
+      lockedLines.contains(size + cell % size);
+
+  /// Appui sur le chiffre cible d'une ligne : verrouille si la somme est
+  /// atteinte, déverrouille si elle l'était déjà.
+  void toggleLock(int line) {
+    if (isOver) return;
+    if (lockedLines.remove(line)) {
+      Haptics.tick();
+      notifyListeners();
+      return;
+    }
+    final cells = lineCells(line);
+    if (lineSum(cells) != lineTarget(line)) {
+      Haptics.tick();
+      say('La somme n’est pas encore atteinte : rien à verrouiller.');
+      notifyListeners();
+      return;
+    }
+    lockedLines.add(line);
+    message = null;
+    Haptics.success();
     notifyListeners();
   }
 
@@ -39,6 +83,12 @@ class NumberSumController extends GameController {
 
   void tap(int cell, {bool longPress = false}) {
     if (isOver) return;
+    if (isCellLocked(cell)) {
+      Haptics.tick();
+      say('Cette ligne est verrouillée : touche sa cible pour la libérer.');
+      notifyListeners();
+      return;
+    }
     final remove = longPress ? !eraseMode : eraseMode;
     final current = marks[cell];
     final wanted = remove ? CellMark.removed : CellMark.kept;
