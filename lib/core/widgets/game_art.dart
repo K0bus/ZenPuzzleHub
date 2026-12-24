@@ -326,6 +326,23 @@ class _ArtPainter extends CustomPainter {
             );
           }
         }
+      case GameKind.binary:
+        final o = Offset(s * 0.36, s * 0.5), m = Offset(s * 0.64, s * 0.5);
+        canvas.drawCircle(o, s * 0.1, Paint()..color = ZenColors.amber);
+        canvas.drawPath(
+          Path.combine(
+            PathOperation.difference,
+            Path()..addOval(Rect.fromCircle(center: m, radius: s * 0.13)),
+            Path()
+              ..addOval(
+                Rect.fromCircle(
+                  center: m + Offset(s * 0.05, -s * 0.03),
+                  radius: s * 0.11,
+                ),
+              ),
+          ),
+          Paint()..color = const Color(0xFF8FA3E8),
+        );
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()
