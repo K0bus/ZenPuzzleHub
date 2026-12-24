@@ -237,6 +237,16 @@ enum GameKind {
     winMessage: 'Chaque couleur a retrouvé son tube. Respire.',
     loseMessage: 'On respire et on reprend ?',
     color: Color(0xFF5B8DEF),
+  ),
+  nonogram(
+    title: 'Nonogram',
+    tagline: 'Une image cachée dans les nombres',
+    rules:
+        'Noircis les cases selon les nombres en bordure : chacun indique la '
+        'longueur d’un bloc plein de la ligne ou de la colonne.',
+    winMessage: 'L’image se dévoile. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFFD98BB0),
   );
 
   const GameKind({
@@ -279,6 +289,7 @@ enum GameKind {
     tents,
     hashi,
     colorSort,
+    nonogram,
   ];
 
   GameVariant twist(String id) =>
