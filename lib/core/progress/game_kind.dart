@@ -160,6 +160,20 @@ enum GameKind {
     winMessage: 'Tout est éteint. Respire.',
     loseMessage: 'On respire et on reprend ?',
     color: Color(0xFFF5C84B),
+  ),
+  slide(
+    title: 'Taquin',
+    tagline: 'Glisse les tuiles, retrouve l’ordre',
+    rules:
+        'Fais glisser les tuiles vers la case vide pour les remettre dans '
+        "l'ordre, de 1 jusqu'à la dernière.",
+    winMessage: 'Tout est remis en ordre. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFF8FA8E8),
+    variants: [
+      GameVariant('numbers', 'Chiffres', 'Des tuiles numérotées'),
+      GameVariant('colors', 'Dégradé', 'Les couleurs te guident'),
+    ],
   );
 
   const GameKind({
@@ -195,6 +209,7 @@ enum GameKind {
     pipes,
     numberSum,
     lights,
+    slide,
     sudoku,
   ];
 

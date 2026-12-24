@@ -8,6 +8,7 @@ import '../lights/ui/lights_screen.dart';
 import '../mahjong/ui/mahjong_screen.dart';
 import '../numbersum/ui/numbersum_screen.dart';
 import '../pipes/ui/pipes_screen.dart';
+import '../slide/ui/slide_screen.dart';
 import '../snap/ui/snap_screen.dart';
 import '../sudoku/ui/sudoku_screen.dart';
 
@@ -20,6 +21,7 @@ Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.mahjong => MahjongScreen(session: session),
   GameKind.numberSum => NumberSumScreen(session: session),
   GameKind.lights => LightsScreen(session: session),
+  GameKind.slide => SlideScreen(session: session),
 };
 
 Future<void> openGame(BuildContext context, GameSession session) =>
