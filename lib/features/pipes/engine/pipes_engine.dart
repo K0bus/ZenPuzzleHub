@@ -191,26 +191,38 @@ abstract final class PipesEngine {
     return Dir.w;
   }
 
-  /// Cases atteintes par l'eau depuis la source, pour l'état [masks].
-  static Set<int> flow(int n, List<int> masks, int sourceCell) {
+  /// Voisin de [i] dans la direction [d], ou -1 au bord du plateau.
+  static int neighbor(int n, int i, int d) {
+    final r = i ~/ n, c = i % n;
+    return switch (d) {
+      Dir.n => r > 0 ? i - n : -1,
+      Dir.s => r < n - 1 ? i + n : -1,
+      Dir.e => c < n - 1 ? i + 1 : -1,
+      _ => c > 0 ? i - 1 : -1,
+    };
+  }
+
+  /// Cases atteintes par l'eau, dans l'ordre d'arrivée, avec le côté par
+  /// lequel l'eau y entre (la source entre par l'ouest).
+  static Map<int, int> flowEntries(int n, List<int> masks, int sourceCell) {
     if (masks[sourceCell] & Dir.w == 0) return {};
-    final wet = {sourceCell};
-    final stack = [sourceCell];
-    while (stack.isNotEmpty) {
-      final i = stack.removeLast();
-      final r = i ~/ n, c = i % n;
+    final entries = <int, int>{sourceCell: Dir.w};
+    final queue = [sourceCell];
+    for (var head = 0; head < queue.length; head++) {
+      final i = queue[head];
       for (final d in Dir.all) {
         if (masks[i] & d == 0) continue;
-        final j = switch (d) {
-          Dir.n => r > 0 ? i - n : -1,
-          Dir.s => r < n - 1 ? i + n : -1,
-          Dir.e => c < n - 1 ? i + 1 : -1,
-          _ => c > 0 ? i - 1 : -1,
-        };
+        final j = neighbor(n, i, d);
         if (j < 0 || masks[j] & Dir.opposite(d) == 0) continue;
-        if (wet.add(j)) stack.add(j);
+        if (entries.containsKey(j)) continue;
+        entries[j] = Dir.opposite(d);
+        queue.add(j);
       }
     }
-    return wet;
+    return entries;
   }
+
+  /// Cases atteintes par l'eau depuis la source, pour l'état [masks].
+  static Set<int> flow(int n, List<int> masks, int sourceCell) =>
+      flowEntries(n, masks, sourceCell).keys.toSet();
 }
