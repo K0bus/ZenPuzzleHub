@@ -5,6 +5,7 @@ import '../../core/progress/game_kind.dart';
 import '../arrows/ui/arrows_screen.dart';
 import '../binary/ui/binary_screen.dart';
 import '../flood/ui/flood_screen.dart';
+import '../hashi/ui/hashi_screen.dart';
 import '../kings/ui/kings_screen.dart';
 import '../lights/ui/lights_screen.dart';
 import '../mahjong/ui/mahjong_screen.dart';
@@ -28,6 +29,7 @@ Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.flood => FloodScreen(session: session),
   GameKind.binary => BinaryScreen(session: session),
   GameKind.tents => TentsScreen(session: session),
+  GameKind.hashi => HashiScreen(session: session),
 };
 
 Future<void> openGame(BuildContext context, GameSession session) =>
