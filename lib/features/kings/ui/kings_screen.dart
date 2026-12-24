@@ -60,7 +60,7 @@ class _KingsGameState extends ConsumerState<_KingsGame> {
         label: '${_c.kings.length} / ${_c.size} rois',
         value: _c.kings.length / _c.size,
       ),
-      help: 'Touche : repère · double touche : roi · glisse : repères',
+      help: 'Touche : repère (re-touche : retire) · double touche : roi · glisse : repères',
       actions: () => [
         GameAction(
           icon: Icons.texture_rounded,
@@ -96,7 +96,35 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   bool _adding = true;
   Offset? _last;
 
+  /// Dernier appui simple (case + instant), pour reconnaître un double appui.
+  int? _tapCell;
+  DateTime? _tapAt;
+
+  /// Délai max entre deux appuis pour un double appui.
+  static const _doubleTapWindow = Duration(milliseconds: 300);
+
   KingsController get c => widget.c;
+
+  /// Un appui pose/retire un repère tout de suite (pas d'attente) ; un second
+  /// appui rapide sur la même case tente alors de poser le roi. Un troisième
+  /// appui repart de zéro, ce qui évite les rafales involontaires.
+  void _onTap(int cell) {
+    final now = DateTime.now();
+    final prev = _tapAt;
+    final isDouble =
+        _tapCell == cell &&
+        prev != null &&
+        now.difference(prev) <= _doubleTapWindow;
+    if (isDouble) {
+      _tapCell = null;
+      _tapAt = null;
+      c.doubleTap(cell);
+    } else {
+      _tapCell = cell;
+      _tapAt = now;
+      c.tap(cell);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -129,7 +157,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           dragStartBehavior: DragStartBehavior.down,
           onTapUp: (d) {
             final i = _cellAt(d.localPosition, cs);
-            if (i != null) c.tap(i);
+            if (i != null) _onTap(i);
           },
           onLongPressStart: (d) {
             final i = _cellAt(d.localPosition, cs);

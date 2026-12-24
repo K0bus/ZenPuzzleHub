@@ -47,29 +47,38 @@ class KingsController extends GameController {
   /// Rond affiché : posé à la main ou déduit d'un roi.
   bool hasDot(int cell) => marks[cell] == KingMark.dot || isAutoDot(cell);
 
-  /// Un appui fait défiler : vide → rond → roi → vide.
-  /// Une case exclue par un roi ne peut pas recevoir de roi.
+  /// Un appui simple pose un repère (rond) ou le retire s'il y en a un.
+  ///
+  /// - Un roi posé n'est jamais retirable : seuls les rois corrects sont
+  ///   conservés, un appui dessus ne fait rien.
+  /// - Un roi refusé laisse un rond normal (la vie est déjà perdue) : un
+  ///   nouvel appui le retire comme n'importe quel repère.
+  /// - Une case exclue par un roi (rond automatique) ne se modifie pas.
   void tap(int cell) {
     if (isOver) return;
     switch (marks[cell]) {
       case KingMark.king:
-        marks[cell] = KingMark.none;
+        return;
       case KingMark.none when isAutoDot(cell):
         return;
       case KingMark.none:
         marks[cell] = KingMark.dot;
         Haptics.tap();
       case KingMark.dot:
-        if (isAutoDot(cell)) {
-          marks[cell] = KingMark.none;
-        } else {
-          _placeKing(cell);
-        }
+        marks[cell] = KingMark.none;
+        Haptics.tap();
     }
     notifyListeners();
   }
 
-  /// Appui long : pose directement un roi.
+  /// Double appui : tente de poser un roi, quel que soit l'état du repère.
+  ///
+  /// Sans effet sur un roi déjà posé, une case exclue par un roi ou une
+  /// partie terminée. Si le roi n'est pas à sa place, la case garde un rond
+  /// et une vie est perdue (comportement de [longPress]).
+  void doubleTap(int cell) => longPress(cell);
+
+  /// Appui long : pose directement un roi (alternative au double appui).
   void longPress(int cell) {
     if (isOver || marks[cell] == KingMark.king || isAutoDot(cell)) return;
     _placeKing(cell);
