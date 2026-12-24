@@ -28,4 +28,21 @@ void main() {
     expect(c.values[empty], digit);
     expect(c.activeDigit, digit == 1 ? 2 : 1);
   });
+
+  test('pose et erreur incrémentent les compteurs d\'animation', () {
+    final p = SudokuEngine.generateWith(Prng(5), 'classic9', Difficulty.easy);
+    final c = SudokuController(p);
+    final empty = p.givens.indexOf(0);
+    final good = p.solution[empty];
+    final bad = good == 1 ? 2 : 1;
+    c.select(empty);
+    c.input(bad);
+    expect(c.errorSeq, 1);
+    expect(c.errorDigit, bad);
+    expect(c.placeSeq, 0);
+    c.input(good);
+    expect(c.placeSeq, 1);
+    expect(c.lastPlaced, empty);
+    expect(c.errorDigit, isNull);
+  });
 }

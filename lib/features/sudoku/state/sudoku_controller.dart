@@ -25,6 +25,15 @@ class SudokuController extends GameController {
   int? selected;
   int? errorCell;
 
+  /// Chiffre refusé dans [errorCell] (pour l'animation d'erreur).
+  int? errorDigit;
+
+  /// Dernière case remplie, et compteurs qui permettent à l'interface de
+  /// déclencher les animations de pose et d'erreur (un par événement).
+  int? lastPlaced;
+  int placeSeq = 0;
+  int errorSeq = 0;
+
   /// Chiffre mis en surbrillance sur la grille et le pavé : celui de la case
   /// touchée, ou le dernier chiffre joué ou choisi au pavé.
   int? activeDigit;
@@ -39,6 +48,7 @@ class SudokuController extends GameController {
   void select(int cell) {
     selected = cell;
     errorCell = null;
+    errorDigit = null;
     if (values[cell] != 0) activeDigit = values[cell];
     notifyListeners();
   }
@@ -66,6 +76,8 @@ class SudokuController extends GameController {
     }
     if (puzzle.solution[i] != digit) {
       errorCell = i;
+      errorDigit = digit;
+      errorSeq++;
       Haptics.error();
       loseLife(
         isCompatible(values, peers, i, digit)
@@ -78,11 +90,14 @@ class SudokuController extends GameController {
     Haptics.tap();
     activeDigit = digit;
     values[i] = digit;
+    lastPlaced = i;
+    placeSeq++;
     notes[i] = 0;
     for (final p in peers[i]) {
       notes[p] &= ~(1 << (digit - 1));
     }
     errorCell = null;
+    errorDigit = null;
     hint = null;
     message = null;
     if (!values.contains(0)) win();
