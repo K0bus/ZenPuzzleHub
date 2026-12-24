@@ -151,6 +151,82 @@ enum GameKind {
     loseMessage: 'Trop de cases à tort. On respire et on reprend ?',
     color: Color(0xFFD9B44A),
   ),
+  lights(
+    title: 'Lumières',
+    tagline: 'Éteins tout, une case après l’autre',
+    rules:
+        'Toucher une case inverse sa lumière et celle de ses quatre voisines. '
+        'Éteins toute la grille.',
+    winMessage: 'Tout est éteint. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFFF5C84B),
+  ),
+  slide(
+    title: 'Taquin',
+    tagline: 'Glisse les tuiles, retrouve l’ordre',
+    rules:
+        'Fais glisser les tuiles vers la case vide pour les remettre dans '
+        "l'ordre, de 1 jusqu'à la dernière.",
+    winMessage: 'Tout est remis en ordre. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFF8FA8E8),
+    variants: [
+      GameVariant('numbers', 'Chiffres', 'Des tuiles numérotées'),
+      GameVariant('colors', 'Dégradé', 'Les couleurs te guident'),
+    ],
+  ),
+  flood(
+    title: 'Inondation',
+    tagline: 'Une seule couleur, en peu de coups',
+    rules:
+        'Choisis une couleur : la zone du coin absorbe les cases voisines de '
+        'cette couleur. Unifie toute la grille avant la fin des coups.',
+    winMessage: 'Tout est d’une seule couleur. Respire.',
+    loseMessage: 'Les coups sont épuisés. On respire et on reprend ?',
+    color: Color(0xFF5BB5D9),
+  ),
+  binary(
+    title: 'Binaire',
+    tagline: 'Soleil et lune, en équilibre',
+    rules:
+        'Remplis la grille de soleils et de lunes : jamais plus de deux '
+        'identiques à la suite, autant de chaque par ligne et par colonne, '
+        'et aucune ligne ni colonne en double.',
+    winMessage: 'Soleils et lunes en équilibre. Respire.',
+    loseMessage: 'La grille est déséquilibrée. On respire et on reprend ?',
+    color: Color(0xFF8A8FE8),
+    variants: [
+      GameVariant('classic', 'Classique', 'Soleils et lunes'),
+      GameVariant(
+        'signs',
+        'Signes',
+        '= même symbole, × symboles différents',
+        unlockLevel: 3,
+      ),
+    ],
+  ),
+  tents(
+    title: 'Tentes',
+    tagline: 'Une tente au pied de chaque arbre',
+    rules:
+        'Place une tente à côté de chaque arbre (pas en diagonale). Deux '
+        'tentes ne se touchent jamais, même en diagonale. Les nombres '
+        'donnent les tentes par ligne et par colonne.',
+    winMessage: 'Chaque arbre a son abri. Respire.',
+    loseMessage: 'Le camp est un peu encombré. On respire et on reprend ?',
+    color: Color(0xFF7DB36B),
+  ),
+  hashi(
+    title: 'Ponts',
+    tagline: 'Relier les îles, un pont à la fois',
+    rules:
+        'Relie les îles par des ponts droits, un ou deux au plus entre deux '
+        'îles, sans croisement. Chaque île reçoit exactement son nombre de '
+        'ponts, et toutes forment un seul réseau.',
+    winMessage: 'Toutes les îles sont reliées. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFF5FB0A8),
+  ),
   colorSort(
     title: 'Tri de tubes',
     tagline: 'Verse, trie, apaise',
@@ -195,8 +271,14 @@ enum GameKind {
     snap,
     pipes,
     numberSum,
-    colorSort,
+    lights,
+    slide,
+    flood,
     sudoku,
+    binary,
+    tents,
+    hashi,
+    colorSort,
   ];
 
   GameVariant twist(String id) =>

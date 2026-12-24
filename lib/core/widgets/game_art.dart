@@ -257,6 +257,152 @@ class _ArtPainter extends CustomPainter {
                 : line(const Color(0xFF55555E), 0.02),
           );
         }
+      case GameKind.lights:
+        final cell = s * 0.15, gap = s * 0.04;
+        final left = (s - 3 * cell - 2 * gap) / 2;
+        for (var i = 0; i < 9; i++) {
+          final on = const [1, 3, 4, 5, 7].contains(i);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                left + (i % 3) * (cell + gap),
+                left + (i ~/ 3) * (cell + gap),
+                cell,
+                cell,
+              ),
+              Radius.circular(s * 0.04),
+            ),
+            Paint()..color = on ? ZenColors.amber : const Color(0xFF2C2C33),
+          );
+        }
+      case GameKind.slide:
+        final cell = s * 0.15, gap = s * 0.035;
+        final left = s * 0.5 - (3 * cell + 2 * gap) / 2;
+        const colors = [
+          Color(0xFFE5B1AE),
+          Color(0xFFE8D69C),
+          Color(0xFFB9D4A7),
+          Color(0xFFA2D1CF),
+          Color(0xFFCFDDE6),
+          Color(0xFFC2B5DC),
+          Color(0xFFE7BFD3),
+          Color(0xFFB4BEDF),
+        ];
+        for (var i = 0; i < 9; i++) {
+          if (i == 5) continue;
+          final k = i > 5 ? i - 1 : i;
+          final rect = Rect.fromLTWH(
+            left + (i % 3) * (cell + gap),
+            left + (i ~/ 3) * (cell + gap),
+            cell,
+            cell,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(rect, Radius.circular(s * 0.03)),
+            Paint()..color = colors[k],
+          );
+        }
+      case GameKind.flood:
+        const cols = [
+          [Color(0xFF5BB5D9), Color(0xFF5BB5D9), Color(0xFFF2B84B)],
+          [Color(0xFF5BB5D9), Color(0xFFE57B7B), Color(0xFFF2B84B)],
+          [Color(0xFF3FAE7A), Color(0xFFE57B7B), Color(0xFFE57B7B)],
+        ];
+        final cell = s * 0.17, gap = s * 0.025;
+        final left = s * 0.5 - (cell * 3 + gap * 2) / 2;
+        for (var r = 0; r < 3; r++) {
+          for (var c = 0; c < 3; c++) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(
+                  left + c * (cell + gap),
+                  left + r * (cell + gap),
+                  cell,
+                  cell,
+                ),
+                Radius.circular(s * 0.035),
+              ),
+              Paint()..color = cols[r][c],
+            );
+          }
+        }
+      case GameKind.binary:
+        final o = Offset(s * 0.36, s * 0.5), m = Offset(s * 0.64, s * 0.5);
+        canvas.drawCircle(o, s * 0.1, Paint()..color = ZenColors.amber);
+        canvas.drawPath(
+          Path.combine(
+            PathOperation.difference,
+            Path()..addOval(Rect.fromCircle(center: m, radius: s * 0.13)),
+            Path()..addOval(
+              Rect.fromCircle(
+                center: m + Offset(s * 0.05, -s * 0.03),
+                radius: s * 0.11,
+              ),
+            ),
+          ),
+          Paint()..color = const Color(0xFF8FA3E8),
+        );
+      case GameKind.tents:
+        // Un arbre rond et une tente côte à côte.
+        canvas.drawRect(
+          Rect.fromLTWH(s * 0.28, s * 0.5, s * 0.05, s * 0.22),
+          Paint()..color = const Color(0xFF8A6A4A),
+        );
+        canvas.drawCircle(
+          Offset(s * 0.305, s * 0.38),
+          s * 0.14,
+          Paint()..color = const Color(0xFF3F9E6A),
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.64, s * 0.3)
+            ..lineTo(s * 0.84, s * 0.72)
+            ..lineTo(s * 0.44, s * 0.72)
+            ..close(),
+          Paint()..color = ZenColors.amber,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.64, s * 0.5)
+            ..lineTo(s * 0.7, s * 0.72)
+            ..lineTo(s * 0.58, s * 0.72)
+            ..close(),
+          Paint()..color = const Color(0xFF3B2A0A),
+        );
+      case GameKind.hashi:
+        final pts = [
+          Offset(s * 0.27, s * 0.3),
+          Offset(s * 0.73, s * 0.3),
+          Offset(s * 0.27, s * 0.7),
+          Offset(s * 0.73, s * 0.7),
+        ];
+        final bridge = line(const Color(0xFF9A9AA3), 0.02);
+        for (final dy in [-s * 0.018, s * 0.018]) {
+          canvas.drawLine(
+            pts[0] + Offset(0, dy),
+            pts[1] + Offset(0, dy),
+            bridge,
+          );
+        }
+        canvas.drawLine(pts[0], pts[2], bridge);
+        canvas.drawLine(pts[1], pts[3], line(ZenColors.jade, 0.02));
+        for (var i = 0; i < 4; i++) {
+          canvas.drawCircle(
+            pts[i],
+            s * 0.085,
+            Paint()
+              ..color = i == 1 || i == 3
+                  ? ZenColors.jade
+                  : const Color(0xFF2C2C33),
+          );
+          _text(
+            canvas,
+            const ['3', '2', '2', '1'][i],
+            pts[i],
+            s * 0.1,
+            i == 1 || i == 3 ? ZenColors.ink : const Color(0xFFD8D8DE),
+          );
+        }
       case GameKind.colorSort:
         const tints = [
           [Color(0xFFE5645F), Color(0xFF5B8DEF), Color(0xFFE5645F)],
