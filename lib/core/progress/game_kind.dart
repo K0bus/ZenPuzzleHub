@@ -174,6 +174,16 @@ enum GameKind {
       GameVariant('numbers', 'Chiffres', 'Des tuiles numérotées'),
       GameVariant('colors', 'Dégradé', 'Les couleurs te guident'),
     ],
+  ),
+  flood(
+    title: 'Inondation',
+    tagline: 'Une seule couleur, en peu de coups',
+    rules:
+        'Choisis une couleur : la zone du coin absorbe les cases voisines de '
+        'cette couleur. Unifie toute la grille avant la fin des coups.',
+    winMessage: 'Tout est d’une seule couleur. Respire.',
+    loseMessage: 'Les coups sont épuisés. On respire et on reprend ?',
+    color: Color(0xFF5BB5D9),
   );
 
   const GameKind({
@@ -210,6 +220,7 @@ enum GameKind {
     numberSum,
     lights,
     slide,
+    flood,
     sudoku,
   ];
 

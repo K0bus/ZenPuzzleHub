@@ -302,6 +302,30 @@ class _ArtPainter extends CustomPainter {
             Paint()..color = colors[k],
           );
         }
+      case GameKind.flood:
+        const cols = [
+          [Color(0xFF5BB5D9), Color(0xFF5BB5D9), Color(0xFFF2B84B)],
+          [Color(0xFF5BB5D9), Color(0xFFE57B7B), Color(0xFFF2B84B)],
+          [Color(0xFF3FAE7A), Color(0xFFE57B7B), Color(0xFFE57B7B)],
+        ];
+        final cell = s * 0.17, gap = s * 0.025;
+        final left = s * 0.5 - (cell * 3 + gap * 2) / 2;
+        for (var r = 0; r < 3; r++) {
+          for (var c = 0; c < 3; c++) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(
+                  left + c * (cell + gap),
+                  left + r * (cell + gap),
+                  cell,
+                  cell,
+                ),
+                Radius.circular(s * 0.035),
+              ),
+              Paint()..color = cols[r][c],
+            );
+          }
+        }
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()
