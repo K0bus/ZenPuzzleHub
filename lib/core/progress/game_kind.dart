@@ -150,6 +150,16 @@ enum GameKind {
     winMessage: 'Chaque somme est juste. Respire.',
     loseMessage: 'Trop de cases à tort. On respire et on reprend ?',
     color: Color(0xFFD9B44A),
+  ),
+  lights(
+    title: 'Lumières',
+    tagline: 'Éteins tout, une case après l’autre',
+    rules:
+        'Toucher une case inverse sa lumière et celle de ses quatre voisines. '
+        'Éteins toute la grille.',
+    winMessage: 'Tout est éteint. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFFF5C84B),
   );
 
   const GameKind({
@@ -184,6 +194,7 @@ enum GameKind {
     snap,
     pipes,
     numberSum,
+    lights,
     sudoku,
   ];
 
