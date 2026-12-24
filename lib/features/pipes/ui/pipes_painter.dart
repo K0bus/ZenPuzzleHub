@@ -210,7 +210,8 @@ class PipesBoardPainter extends CustomPainter {
     const steps = 6;
     for (var s = 1; s <= steps; s++) {
       final u = s / steps * part;
-      final off = math.sin(t * 2.2 + seed + u * 5.0) *
+      final off =
+          math.sin(t * 2.2 + seed + u * 5.0) *
           width *
           0.11 *
           math.sin(math.pi * u);
@@ -287,8 +288,7 @@ class PipesBoardPainter extends CustomPainter {
         ..close();
       canvas.drawPath(
         diamond,
-        Paint()
-          ..color = Color.lerp(ZenColors.amber, ZenColors.jade, done)!,
+        Paint()..color = Color.lerp(ZenColors.amber, ZenColors.jade, done)!,
       );
       canvas.drawPath(
         diamond,
