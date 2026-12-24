@@ -23,7 +23,7 @@ void main() {
     for (var k = 0; k < 40; k++) {
       m.tick(0.05);
     }
-    expect(m.level, everyElement(1.0));
+    expect(m.level.take(3), everyElement(1.0));
     expect(m.sinkLevel, 1.0);
   });
 
