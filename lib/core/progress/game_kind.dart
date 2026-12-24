@@ -204,6 +204,17 @@ enum GameKind {
         unlockLevel: 3,
       ),
     ],
+  ),
+  tents(
+    title: 'Tentes',
+    tagline: 'Une tente au pied de chaque arbre',
+    rules:
+        'Place une tente à côté de chaque arbre (pas en diagonale). Deux '
+        'tentes ne se touchent jamais, même en diagonale. Les nombres '
+        'donnent les tentes par ligne et par colonne.',
+    winMessage: 'Chaque arbre a son abri. Respire.',
+    loseMessage: 'Le camp est un peu encombré. On respire et on reprend ?',
+    color: Color(0xFF7DB36B),
   );
 
   const GameKind({
@@ -243,6 +254,7 @@ enum GameKind {
     flood,
     sudoku,
     binary,
+    tents,
   ];
 
   GameVariant twist(String id) =>

@@ -342,6 +342,33 @@ class _ArtPainter extends CustomPainter {
           ),
           Paint()..color = const Color(0xFF8FA3E8),
         );
+      case GameKind.tents:
+        // Un arbre rond et une tente côte à côte.
+        canvas.drawRect(
+          Rect.fromLTWH(s * 0.28, s * 0.5, s * 0.05, s * 0.22),
+          Paint()..color = const Color(0xFF8A6A4A),
+        );
+        canvas.drawCircle(
+          Offset(s * 0.305, s * 0.38),
+          s * 0.14,
+          Paint()..color = const Color(0xFF3F9E6A),
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.64, s * 0.3)
+            ..lineTo(s * 0.84, s * 0.72)
+            ..lineTo(s * 0.44, s * 0.72)
+            ..close(),
+          Paint()..color = ZenColors.amber,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.64, s * 0.5)
+            ..lineTo(s * 0.7, s * 0.72)
+            ..lineTo(s * 0.58, s * 0.72)
+            ..close(),
+          Paint()..color = const Color(0xFF3B2A0A),
+        );
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()
