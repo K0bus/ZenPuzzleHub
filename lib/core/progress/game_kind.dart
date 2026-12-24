@@ -226,6 +226,17 @@ enum GameKind {
     winMessage: 'Toutes les îles sont reliées. Respire.',
     loseMessage: 'On respire et on reprend ?',
     color: Color(0xFF5FB0A8),
+  ),
+  colorSort(
+    title: 'Tri de tubes',
+    tagline: 'Verse, trie, apaise',
+    rules:
+        'Touche un tube puis un autre pour verser la couche du dessus. Il faut '
+        'une couleur identique au sommet, ou un tube vide, et de la place. '
+        'Chaque tube doit finir plein d’une seule couleur.',
+    winMessage: 'Chaque couleur a retrouvé son tube. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFF5B8DEF),
   );
 
   const GameKind({
@@ -267,6 +278,7 @@ enum GameKind {
     binary,
     tents,
     hashi,
+    colorSort,
   ];
 
   GameVariant twist(String id) =>

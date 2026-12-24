@@ -1,0 +1,303 @@
+import '../../../core/engine/difficulty.dart';
+import '../../../core/engine/game_session.dart';
+import '../../../core/seed/prng.dart';
+
+/// Un versement : [count] unités de [color] passent de [from] vers [to].
+class Pour {
+  const Pour(this.from, this.to, this.count, this.color);
+
+  final int from;
+  final int to;
+  final int count;
+  final int color;
+
+  @override
+  String toString() => 'Pour($from→$to ×$count c$color)';
+}
+
+/// Plateau de départ : des tubes (du fond vers le sommet) de capacité fixe.
+class ColorSortPuzzle {
+  const ColorSortPuzzle({
+    required this.colors,
+    required this.capacity,
+    required this.tubes,
+  });
+
+  final int colors;
+
+  /// Unités qu'un tube peut contenir (et nombre d'unités de chaque couleur).
+  final int capacity;
+  final List<List<int>> tubes;
+}
+
+abstract final class ColorSortEngine {
+  static ColorSortPuzzle generate(GameSession session) =>
+      generateWith(Prng(session.seed), session.difficulty);
+
+  static int colorsFor(Difficulty d) => switch (d) {
+    Difficulty.easy => 4,
+    Difficulty.medium => 6,
+    Difficulty.hard => 8,
+    Difficulty.expert => 10,
+  };
+
+  /// Tubes vides au départ.
+  static int emptyFor(Difficulty d) => switch (d) {
+    Difficulty.easy => 2,
+    Difficulty.medium => 2,
+    Difficulty.hard => 2,
+    Difficulty.expert => 2,
+  };
+
+  static int capacityFor(Difficulty d) => switch (d) {
+    Difficulty.easy => 3,
+    Difficulty.medium => 4,
+    Difficulty.hard => 4,
+    Difficulty.expert => 5,
+  };
+
+  /// Génère un plateau toujours soluble : un mélange aléatoire vérifié par le
+  /// solveur et, à défaut, une marche à rebours depuis l'état résolu (qui
+  /// garantit la solution par construction).
+  static ColorSortPuzzle generateWith(Prng rng, Difficulty difficulty) {
+    final colors = colorsFor(difficulty);
+    final cap = capacityFor(difficulty);
+    final empty = emptyFor(difficulty);
+    for (var attempt = 0; attempt < 12; attempt++) {
+      final units = rng.shuffled([
+        for (var c = 0; c < colors; c++)
+          for (var k = 0; k < cap; k++) c,
+      ]);
+      final tubes = <List<int>>[
+        for (var t = 0; t < colors; t++) units.sublist(t * cap, (t + 1) * cap),
+        for (var t = 0; t < empty; t++) <int>[],
+      ];
+      if (tubes.any((t) => t.isNotEmpty && isDone(t, cap))) continue;
+      if (solve(tubes, cap, maxNodes: 20000) != null) {
+        return ColorSortPuzzle(colors: colors, capacity: cap, tubes: tubes);
+      }
+    }
+    return ColorSortPuzzle(
+      colors: colors,
+      capacity: cap,
+      tubes: _scramble(rng, colors, cap, empty),
+    );
+  }
+
+  /// Exposé pour les tests : la marche à rebours seule.
+  static List<List<int>> scrambleForTest(
+    Prng rng,
+    int colors,
+    int cap,
+    int empty,
+  ) => _scramble(rng, colors, cap, empty);
+
+  /// Part de l'état résolu et défait des versements au hasard.
+  static List<List<int>> _scramble(Prng rng, int colors, int cap, int empty) {
+    final tubes = <List<int>>[
+      for (var c = 0; c < colors; c++) List.generate(cap, (_) => c),
+      for (var t = 0; t < empty; t++) <int>[],
+    ];
+    final n = tubes.length;
+    var mixed = 0;
+    for (var step = 0; step < 4000 && mixed < colors * cap * 3; step++) {
+      final b = rng.nextInt(n); // tube qui « rend » des unités
+      final a = rng.nextInt(n); // tube qui les reçoit en arrière
+      if (a == b || tubes[b].isEmpty) continue;
+      final color = tubes[b].last;
+      var run = 0;
+      while (run < tubes[b].length &&
+          tubes[b][tubes[b].length - 1 - run] == color) {
+        run++;
+      }
+      final j = rng.range(1, run);
+      if (tubes[a].length + j > cap) continue;
+      // Le versement direct doit rendre exactement ces j unités.
+      if (j == run && j != tubes[b].length) continue;
+      final topA = tubes[a].isEmpty ? -1 : tubes[a].last;
+      final bFull = tubes[b].length == cap;
+      if (topA == color && !bFull) continue;
+      for (var k = 0; k < j; k++) {
+        tubes[b].removeLast();
+        tubes[a].add(color);
+      }
+      mixed++;
+    }
+    return tubes;
+  }
+
+  // --- Règles ---------------------------------------------------------------
+
+  /// Tube plein d'une seule couleur.
+  static bool isDone(List<int> tube, int cap) =>
+      tube.length == cap && tube.every((c) => c == tube.first);
+
+  /// Gagné : chaque tube est vide ou plein d'une seule couleur.
+  static bool isSolved(List<List<int>> tubes, int cap) =>
+      tubes.every((t) => t.isEmpty || isDone(t, cap));
+
+  /// Unités de la couche supérieure (couleurs identiques contiguës).
+  static int topRun(List<int> tube) {
+    if (tube.isEmpty) return 0;
+    var run = 1;
+    while (run < tube.length && tube[tube.length - 1 - run] == tube.last) {
+      run++;
+    }
+    return run;
+  }
+
+  /// Unités versées de [from] vers [to] ; 0 si le versement est impossible.
+  static int pourable(List<List<int>> tubes, int cap, int from, int to) {
+    if (from == to) return 0;
+    final src = tubes[from], dst = tubes[to];
+    if (src.isEmpty || dst.length >= cap) return 0;
+    if (dst.isNotEmpty && dst.last != src.last) return 0;
+    final run = topRun(src);
+    final room = cap - dst.length;
+    return run < room ? run : room;
+  }
+
+  /// Applique un versement (le modifie en place) ; `null` s'il est impossible.
+  static Pour? pour(List<List<int>> tubes, int cap, int from, int to) {
+    final n = pourable(tubes, cap, from, to);
+    if (n == 0) return null;
+    final color = tubes[from].last;
+    for (var k = 0; k < n; k++) {
+      tubes[from].removeLast();
+      tubes[to].add(color);
+    }
+    return Pour(from, to, n, color);
+  }
+
+  /// Défait un versement appliqué.
+  static void undo(List<List<int>> tubes, Pour p) {
+    for (var k = 0; k < p.count; k++) {
+      tubes[p.to].removeLast();
+      tubes[p.from].add(p.color);
+    }
+  }
+
+  // --- Solveur --------------------------------------------------------------
+
+  static String _key(List<List<int>> tubes) {
+    final parts = [
+      for (final t in tubes) String.fromCharCodes([for (final c in t) c + 48]),
+    ]..sort();
+    return parts.join('|');
+  }
+
+  /// Heuristique : plus c'est bas, plus on est proche de la fin.
+  static int _cost(List<List<int>> tubes, int cap) {
+    var cost = 0;
+    for (final t in tubes) {
+      if (t.isEmpty) continue;
+      if (isDone(t, cap)) continue;
+      cost += 2;
+      for (var i = 1; i < t.length; i++) {
+        if (t[i] != t[i - 1]) cost += 3;
+      }
+    }
+    return cost;
+  }
+
+  /// Cherche une suite de versements qui résout [start] (recherche gloutonne
+  /// « meilleur d'abord »). `null` si rien n'est trouvé dans [maxNodes] états.
+  static List<Pour>? solve(
+    List<List<int>> start,
+    int cap, {
+    int maxNodes = 60000,
+  }) {
+    if (isSolved(start, cap)) return const [];
+    final seen = <String>{_key(start)};
+    final open = _Heap();
+    open.add(
+      _Node(_cost(start, cap), [for (final t in start) List.of(t)], null, null),
+    );
+    var nodes = 0;
+    while (open.isNotEmpty && nodes < maxNodes) {
+      final node = open.removeFirst();
+      nodes++;
+      final tubes = node.tubes;
+      for (var from = 0; from < tubes.length; from++) {
+        final src = tubes[from];
+        if (src.isEmpty) continue;
+        final srcMono = src.every((c) => c == src.first);
+        for (var to = 0; to < tubes.length; to++) {
+          if (to == from) continue;
+          final dst = tubes[to];
+          // Un tube uniforme vers un tube vide : tourner en rond.
+          if (srcMono && dst.isEmpty) continue;
+          final n = pourable(tubes, cap, from, to);
+          if (n == 0) continue;
+          final next = [for (final t in tubes) List.of(t)];
+          final p = pour(next, cap, from, to)!;
+          if (!seen.add(_key(next))) continue;
+          final child = _Node(_cost(next, cap), next, node, p);
+          if (isSolved(next, cap)) return child.path();
+          open.add(child);
+        }
+      }
+    }
+    return null;
+  }
+}
+
+class _Node {
+  _Node(this.cost, this.tubes, this.parent, this.move);
+
+  final int cost;
+  final List<List<int>> tubes;
+  final _Node? parent;
+  final Pour? move;
+
+  List<Pour> path() {
+    final out = <Pour>[];
+    _Node node = this;
+    while (node.parent != null) {
+      out.add(node.move!);
+      node = node.parent!;
+    }
+    return out.reversed.toList();
+  }
+}
+
+/// Tas binaire min sur le coût.
+class _Heap {
+  final List<_Node> _a = [];
+
+  bool get isNotEmpty => _a.isNotEmpty;
+
+  void add(_Node n) {
+    _a.add(n);
+    var i = _a.length - 1;
+    while (i > 0) {
+      final p = (i - 1) ~/ 2;
+      if (_a[p].cost <= _a[i].cost) break;
+      final t = _a[p];
+      _a[p] = _a[i];
+      _a[i] = t;
+      i = p;
+    }
+  }
+
+  _Node removeFirst() {
+    final top = _a.first;
+    final last = _a.removeLast();
+    if (_a.isNotEmpty) {
+      _a[0] = last;
+      var i = 0;
+      while (true) {
+        final l = 2 * i + 1, r = l + 1;
+        var m = i;
+        if (l < _a.length && _a[l].cost < _a[m].cost) m = l;
+        if (r < _a.length && _a[r].cost < _a[m].cost) m = r;
+        if (m == i) break;
+        final t = _a[m];
+        _a[m] = _a[i];
+        _a[i] = t;
+        i = m;
+      }
+    }
+    return top;
+  }
+}

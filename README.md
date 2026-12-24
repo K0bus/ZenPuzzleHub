@@ -24,6 +24,7 @@ ont été reconstitués à partir de l'APK d'origine (voir `recovered/`).
 | Flèches | Faire sortir chaque flèche (droite ou coudée) sans qu'une autre la bloque | Relief 3D (volumes en cubes), Plan 2D |
 | Mahjong | Associer les tuiles libres identiques | Tortue, Croix, Pyramide, Hexagone, Lettre H, Deux îles ; règle Tapis roulants |
 | Number Sum | Retirer des cases pour atteindre les sommes | — |
+| Tri de tubes | Verser les couches de liquide jusqu'à un tube par couleur | Annuler, tube en renfort, formes pour les daltoniens |
 
 Autour des jeux : niveaux par jeu, partie libre en 4 difficultés, défi du jour
 (même grille pour tous, tirée d'une graine datée), série de jours, galets
