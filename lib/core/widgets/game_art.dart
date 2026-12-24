@@ -257,6 +257,24 @@ class _ArtPainter extends CustomPainter {
                 : line(const Color(0xFF55555E), 0.02),
           );
         }
+      case GameKind.lights:
+        final cell = s * 0.15, gap = s * 0.04;
+        final left = (s - 3 * cell - 2 * gap) / 2;
+        for (var i = 0; i < 9; i++) {
+          final on = const [1, 3, 4, 5, 7].contains(i);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                left + (i % 3) * (cell + gap),
+                left + (i ~/ 3) * (cell + gap),
+                cell,
+                cell,
+              ),
+              Radius.circular(s * 0.04),
+            ),
+            Paint()..color = on ? ZenColors.amber : const Color(0xFF2C2C33),
+          );
+        }
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()
