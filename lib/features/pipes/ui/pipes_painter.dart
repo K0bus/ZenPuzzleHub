@@ -24,8 +24,8 @@ class PipesBoardPainter extends CustomPainter {
     required this.time,
     required this.winTime,
     required this.scheme,
-    Listenable? repaint,
-  }) : super(repaint: repaint);
+    super.repaint,
+  });
 
   final int size;
   final List<int> masks;
