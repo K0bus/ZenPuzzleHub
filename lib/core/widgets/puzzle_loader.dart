@@ -12,6 +12,7 @@ class PuzzleLoader<T> extends StatefulWidget {
     required this.session,
     required this.generate,
     required this.builder,
+    this.synchronous = false,
   });
 
   final GameSession session;
@@ -20,12 +21,25 @@ class PuzzleLoader<T> extends StatefulWidget {
   final T Function(GameSession session) generate;
   final Widget Function(BuildContext context, T puzzle) builder;
 
+  /// Pour les générateurs quasi instantanés (quelques ms) : on génère sur
+  /// place, sans lancer d'isolate ni afficher l'écran de préparation.
+  final bool synchronous;
+
   @override
   State<PuzzleLoader<T>> createState() => _PuzzleLoaderState<T>();
 }
 
 class _PuzzleLoaderState<T> extends State<PuzzleLoader<T>> {
-  late final Future<T> _future = compute(widget.generate, widget.session);
+  late final Future<T> _future = _start();
+
+  Future<T> _start() {
+    if (!widget.synchronous) return compute(widget.generate, widget.session);
+    try {
+      return SynchronousFuture<T>(widget.generate(widget.session));
+    } catch (e, st) {
+      return Future<T>.error(e, st);
+    }
+  }
 
   Widget _frame(BuildContext context, Widget child) => Scaffold(
     body: SafeArea(
