@@ -13,6 +13,7 @@ import '../pipes/ui/pipes_screen.dart';
 import '../slide/ui/slide_screen.dart';
 import '../snap/ui/snap_screen.dart';
 import '../sudoku/ui/sudoku_screen.dart';
+import '../tents/ui/tents_screen.dart';
 
 Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.sudoku => SudokuScreen(session: session),
@@ -26,6 +27,7 @@ Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.slide => SlideScreen(session: session),
   GameKind.flood => FloodScreen(session: session),
   GameKind.binary => BinaryScreen(session: session),
+  GameKind.tents => TentsScreen(session: session),
 };
 
 Future<void> openGame(BuildContext context, GameSession session) =>
