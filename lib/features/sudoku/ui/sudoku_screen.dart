@@ -17,6 +17,8 @@ class SudokuScreen extends StatelessWidget {
   Widget build(BuildContext context) => PuzzleLoader<SudokuPuzzle>(
     session: session,
     generate: SudokuEngine.generate,
+    // Génération en ~1 à 30 ms : plus rapide qu'un lancement d'isolate.
+    synchronous: true,
     builder: (context, puzzle) => _SudokuGame(session: session, puzzle: puzzle),
   );
 }
@@ -68,7 +70,7 @@ class _SudokuGameState extends State<_SudokuGame> {
           for (var d = 1; d <= _c.size; d++)
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: _DigitKey(controller: _c, digit: d),
               ),
             ),
@@ -79,11 +81,14 @@ class _SudokuGameState extends State<_SudokuGame> {
 }
 
 /// Touche du pavé : le chiffre et le nombre d'exemplaires restant à placer.
+/// Une fois les exemplaires tous posés, la touche s'estompe en douceur.
 class _DigitKey extends StatelessWidget {
   const _DigitKey({required this.controller, required this.digit});
 
   final SudokuController controller;
   final int digit;
+
+  static const _fast = Duration(milliseconds: 220);
 
   @override
   Widget build(BuildContext context) {
@@ -92,54 +97,82 @@ class _DigitKey extends StatelessWidget {
     final left = c.remaining(digit);
     final done = left == 0;
     final active = c.activeDigit == digit;
-    final color = done
-        ? scheme.outline
-        : active
+    final color = active
         ? scheme.primary
         : c.notesMode
         ? scheme.onSurfaceVariant
         : scheme.onSurface;
+    final subColor = active ? scheme.primary : scheme.onSurfaceVariant;
     return Pressable(
       onTap: done || c.isOver ? null : () => c.input(digit),
       semanticLabel: '$digit, encore $left',
-      child: AspectRatio(
-        aspectRatio: 0.62,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          decoration: BoxDecoration(
-            color: active ? scheme.primaryContainer : scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: active ? scheme.primary : scheme.outlineVariant,
-              width: 1.5,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOut,
+        opacity: done ? 0.38 : 1,
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+          scale: done ? 0.92 : 1,
+          child: AnimatedContainer(
+            duration: _fast,
+            height: 66,
+            decoration: BoxDecoration(
+              color: active && !done
+                  ? scheme.primaryContainer
+                  : scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: active && !done ? scheme.primary : scheme.outlineVariant,
+                width: 1.5,
+              ),
             ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              FittedBox(
-                child: Text(
-                  '$digit',
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedDefaultTextStyle(
+                  duration: _fast,
                   style: TextStyle(
                     fontSize: 28,
+                    height: 1.1,
                     fontWeight: FontWeight.w500,
                     color: color,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                  child: Text('$digit'),
+                ),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 16,
+                  child: AnimatedSwitcher(
+                    duration: _fast,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(scale: anim, child: child),
+                    ),
+                    child: done
+                        ? Icon(
+                            Icons.check_rounded,
+                            key: const ValueKey('done'),
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          )
+                        : Text(
+                            '$left',
+                            key: ValueKey(left),
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.3,
+                              color: subColor,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              done
-                  ? Icon(Icons.check_rounded, size: 14, color: color)
-                  : Text(
-                      '$left',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: active
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
