@@ -32,8 +32,12 @@ jugent pas dans un navigateur de bureau.
 - [ ] Le roi tombe avec un petit rebond, puis une onde part de la case.
 - [ ] Les ronds apparaissent en cascade depuis le roi (plus près = plus tôt).
 - [ ] Le haptique de pose se déclenche au bon moment (pas de décalage net).
-- [ ] Retirer un roi (toucher le roi) : fondu et rétrécissement, ronds déduits
-      disparus.
+- [ ] Un roi bien posé ne se retire pas (le toucher ne fait rien).
+- [ ] Une touche simple pose un repère, une seconde touche le retire.
+- [ ] Une double touche rapide (< 0,3 s) sur une case pose le roi, sans
+      avoir à toucher le repère d'abord ; un roi refusé laisse un repère
+      retirable et coûte une vie.
+- [ ] Double touche sur une case exclue ou sur un roi : rien ne se passe.
 - [ ] Poser un roi par appui long fonctionne comme par double touche.
 - [ ] Poser vite plusieurs rois à la suite : pas d'à-coup, pas d'animation
       bloquée ou figée à moitié.

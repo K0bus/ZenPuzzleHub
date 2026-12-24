@@ -4,6 +4,8 @@ import 'package:zen_puzzle_hub/core/seed/prng.dart';
 import 'package:zen_puzzle_hub/features/kings/engine/kings_engine.dart';
 import 'package:zen_puzzle_hub/features/kings/state/kings_controller.dart';
 
+int r1(KingsPuzzle p) => 1 * p.size + p.solution[1];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late KingsPuzzle p;
@@ -13,12 +15,63 @@ void main() {
     c = KingsController(p);
   });
 
-  test('un appui pose un rond, un second appui pose le roi', () {
-    final king = p.solution[0]; // ligne 0
+  test('un appui pose un repère, un second appui le retire', () {
+    final cell = p.solution[0];
+    c.tap(cell);
+    expect(c.marks[cell], KingMark.dot);
+    c.tap(cell);
+    expect(c.marks[cell], KingMark.none);
+  });
+
+  test('le double appui pose le roi, avec ou sans repère', () {
+    final king = p.solution[0];
+    c.doubleTap(king);
+    expect(c.marks[king], KingMark.king);
+    final k2 = r1(p);
+    c.tap(k2);
+    c.doubleTap(k2);
+    expect(c.marks[k2], KingMark.king);
+  });
+
+  test('un roi valide ne se retire pas', () {
+    final king = p.solution[0];
+    c.doubleTap(king);
     c.tap(king);
-    expect(c.marks[king], KingMark.dot);
     c.tap(king);
     expect(c.marks[king], KingMark.king);
+    expect(c.kings, [king]);
+  });
+
+  test('un double appui sur un roi posé est sans effet', () {
+    final king = p.solution[0];
+    c.doubleTap(king);
+    final lives = c.lives;
+    c.doubleTap(king);
+    expect(c.marks[king], KingMark.king);
+    expect(c.lives, lives);
+  });
+
+  test('un appui ou double appui sur une case exclue ne fait rien', () {
+    final king = p.solution[0];
+    c.doubleTap(king);
+    final excluded = king == 0 ? 1 : 0; // même ligne que le roi
+    c.tap(excluded);
+    expect(c.marks[excluded], KingMark.none);
+    c.doubleTap(excluded);
+    expect(c.marks[excluded], KingMark.none);
+    expect(c.lives, c.maxLives);
+  });
+
+  test('un roi mal placé laisse un repère retirable et coûte une vie', () {
+    final wrong = [
+      for (var i = 0; i < p.size * p.size; i++)
+        if (!p.isKing(i)) i,
+    ].first;
+    c.doubleTap(wrong);
+    expect(c.marks[wrong], KingMark.dot);
+    expect(c.lives, c.maxLives! - 1);
+    c.tap(wrong);
+    expect(c.marks[wrong], KingMark.none);
   });
 
   test('un roi pose des ronds automatiques sur les cases exclues', () {
@@ -34,9 +87,6 @@ void main() {
           i != king && (sameRow || sameCol || sameRegion || touching);
       expect(c.isAutoDot(i), expected, reason: 'case $i');
     }
-    // Retirer le roi efface les ronds automatiques.
-    c.tap(king);
-    expect(List.generate(n * n, c.isAutoDot).any((d) => d), isFalse);
   });
 
   test('glisser pose puis efface des ronds', () {
