@@ -59,7 +59,6 @@ class GameScaffold extends ConsumerStatefulWidget {
     this.frame = BoardFrame.tight,
     this.livesStyle = LivesStyle.dots,
     this.winDelay = Duration.zero,
-    this.reserveBannerSpace = false,
   });
 
   final GameSession session;
@@ -87,10 +86,6 @@ class GameScaffold extends ConsumerStatefulWidget {
   /// Temps laissé au plateau pour sa célébration avant la carte de victoire
   /// (ignoré quand l'utilisateur réduit les animations).
   final Duration winDelay;
-
-  /// Réserve la place du message / de l'indice sous le plateau, pour que le
-  /// plateau ne change pas de taille quand il apparaît.
-  final bool reserveBannerSpace;
 
   @override
   ConsumerState<GameScaffold> createState() => _GameScaffoldState();
@@ -338,35 +333,39 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                         },
                       ),
                     ),
-                    if (widget.reserveBannerSpace)
-                      // Place fixe : le plateau ne bouge pas quand un message
-                      // ou un indice apparaît.
-                      SizedBox(
-                        height: _bannerSlot,
-                        child: Center(
+                    // Place toujours réservée : le plateau ne bouge pas quand
+                    // un message ou un indice apparaît.
+                    SizedBox(
+                      height: _bannerSlot,
+                      child: Center(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween(
+                                    begin: const Offset(0, 0.15),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              ),
                           child: banner == null
-                              ? helpLine
+                              ? KeyedSubtree(
+                                  key: const ValueKey('help'),
+                                  child: helpLine ?? const SizedBox.shrink(),
+                                )
                               : _Banner(
+                                  key: ValueKey(banner),
                                   text: banner,
                                   isHint: c.hint != null,
                                   onClose: c.clearHint,
                                 ),
                         ),
-                      )
-                    else ...[
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        child: banner == null
-                            ? const SizedBox(width: double.infinity)
-                            : _Banner(
-                                text: banner,
-                                isHint: c.hint != null,
-                                onClose: c.clearHint,
-                              ),
                       ),
-                      if (banner == null) ?helpLine,
-                    ],
+                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
                       child: Row(
@@ -427,6 +426,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
 
 class _Banner extends StatelessWidget {
   const _Banner({
+    super.key,
     required this.text,
     required this.isHint,
     required this.onClose,
