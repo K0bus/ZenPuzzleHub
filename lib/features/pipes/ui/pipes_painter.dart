@@ -6,11 +6,16 @@ import '../../../core/theme/app_theme.dart';
 import '../engine/pipes_engine.dart';
 import '../state/pipes_flow.dart';
 
-/// Durée de la célébration (vague puis éclat), à garder sous le `winDelay`.
-const pipesWinSeconds = 2.4;
+/// Durée de la vague de lumière de victoire, à garder sous le `winDelay`.
+const pipesWaveSeconds = 1.0;
 
-/// Dessine tout le plateau en un seul passage : tuiles, tuyaux, liquide
-/// ondulant, étapes, source, arrivée et célébration de victoire.
+/// Vague de victoire : rang de chaque tuile du chemin (source = 0) et instant
+/// de départ, en secondes.
+typedef PipesWave = ({Map<int, int> index, double start});
+
+/// Dessine tout le plateau en un seul passage, à plat : tuyaux pâles de
+/// largeur constante, liquide uni qui épouse exactement le tuyau, et vague de
+/// lumière sur le chemin gagnant. Aucun fond de case.
 class PipesBoardPainter extends CustomPainter {
   PipesBoardPainter({
     required this.size,
@@ -22,7 +27,7 @@ class PipesBoardPainter extends CustomPainter {
     required this.sinkRow,
     required this.turnStart,
     required this.time,
-    required this.winTime,
+    required this.wave,
     required this.scheme,
     super.repaint,
   });
@@ -41,292 +46,276 @@ class PipesBoardPainter extends CustomPainter {
   /// Horloge de l'animation, en secondes (lue au moment de peindre).
   final double Function() time;
 
-  /// Instant de la victoire (en secondes), ou `null`.
-  final double? Function() winTime;
+  /// Vague de victoire en cours, ou `null`.
+  final PipesWave? Function() wave;
   final ColorScheme scheme;
 
-  static const _ink = Color(0xFF141417);
-  static final _foam = Color.lerp(ZenColors.jade, Colors.white, 0.45)!;
+  static const _width = 0.34;
+  // Léger débord sur les côtés raccordés : pas de couture entre les tuiles.
+  static const _overlap = 0.6;
+
+  late final Color _empty = Color.alphaBlend(
+    ZenColors.jade.withValues(alpha: 0.2),
+    scheme.surface,
+  );
+  late final Color _hint = Color.alphaBlend(
+    ZenColors.amber.withValues(alpha: 0.4),
+    scheme.surface,
+  );
+  late final Color _glow = Color.lerp(ZenColors.jade, Colors.white, 0.6)!;
+
+  late double _cs;
+  late double _pw;
+  late Offset _center;
+  late double _t;
+  PipesWave? _wave;
 
   @override
   void paint(Canvas canvas, Size box) {
     final n = size;
-    final cs = box.width / (n + 1);
-    final half = cs / 2;
-    final t = time();
-    final w0 = winTime();
-    final wt = w0 == null ? null : t - w0;
-    // Front de la vague : colonne atteinte, du bord gauche au bord droit.
-    final front = wt == null ? -9.0 : (wt - 0.25) / 1.1 * (n + 1.5) - 0.5;
+    _cs = box.width / (n + 1);
+    _pw = _cs * _width;
+    _center = Offset(_cs / 2, _cs / 2);
+    _t = time();
+    _wave = wave();
 
-    _drawStub(canvas, cs, t, source: true, wt: wt);
-    _drawStub(canvas, cs, t, source: false, wt: wt);
-
-    for (var i = 0; i < n * n; i++) {
-      final col = i % n, row = i ~/ n;
-      final swell = wt == null ? 0.0 : (front - col).clamp(0.0, 1.0);
+    for (final pass in const [0, 1]) {
+      for (var i = 0; i < n * n; i++) {
+        canvas.save();
+        canvas.translate(_cs / 2 + (i % n) * _cs, (i ~/ n) * _cs);
+        _rotate(canvas, i);
+        pass == 0 ? _drawPipe(canvas, i) : _drawLiquid(canvas, i);
+        canvas.restore();
+      }
+    }
+    _drawStubs(canvas);
+    for (final i in checkpoints) {
       canvas.save();
-      canvas.translate(half + col * cs, row * cs);
-      _drawTile(canvas, cs, i, t, swell);
+      canvas.translate(_cs / 2 + (i % n) * _cs, (i ~/ n) * _cs);
+      _drawCheckpoint(canvas, i);
       canvas.restore();
     }
-    if (wt != null) _drawBurst(canvas, box, cs, wt);
   }
 
-  void _drawTile(Canvas canvas, double cs, int i, double t, double swell) {
-    final inner = cs * 0.93;
-    final gap = (cs - inner) / 2;
-    final rect = Rect.fromLTWH(gap, gap, inner, inner);
-    final rr = RRect.fromRectAndRadius(rect, Radius.circular(cs * 0.2));
-    final lvl = math.max(flow.level[i], swell);
-    final bg = hinted.contains(i)
-        ? ZenColors.amber.withValues(alpha: 0.3)
-        : Color.lerp(
-            scheme.surfaceContainerHigh,
-            ZenColors.jade.withValues(alpha: 0.12),
-            math.min(1.0, math.max(flow.level[i], swell * 0.9)),
-          )!;
-    canvas.drawRRect(rr, Paint()..color = bg);
+  /// Quart de tour animé : le tuyau arrive depuis 90° en arrière.
+  void _rotate(Canvas canvas, int i) {
+    final k = ((_t - turnStart[i]) / 0.18).clamp(0.0, 1.0);
+    if (k >= 1) return;
+    canvas.translate(_center.dx, _center.dy);
+    canvas.rotate(-math.pi / 2 * (1 - Curves.easeOutCubic.transform(k)));
+    canvas.translate(-_center.dx, -_center.dy);
+  }
 
+  Offset _unit(int d) => switch (d) {
+    Dir.n => const Offset(0, -1),
+    Dir.e => const Offset(1, 0),
+    Dir.s => const Offset(0, 1),
+    _ => const Offset(-1, 0),
+  };
+
+  /// Le côté [d] de la tuile [i] débouche-t-il sur un autre tuyau ?
+  bool _linked(int i, int d) {
+    final j = PipesEngine.neighbor(size, i, d);
+    if (j >= 0) return masks[j] & Dir.opposite(d) != 0;
+    return (i == sourceRow * size && d == Dir.w) ||
+        (i == flow.sinkCell && d == Dir.e);
+  }
+
+  Paint _stroke(Color color, {bool round = false}) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = _pw
+    ..strokeCap = round ? StrokeCap.round : StrokeCap.butt;
+
+  /// Point d'un bras à la distance [len] du centre, avec bout arrondi.
+  Offset _along(int d, double len) => _center + _unit(d) * len;
+
+  void _drawPipe(Canvas canvas, int i) {
     final mask = masks[i];
-    final center = Offset(cs / 2, cs / 2);
+    final color = hinted.contains(i) ? _hint : _empty;
+    final half = _cs / 2;
+    for (final d in Dir.all) {
+      if (mask & d == 0) continue;
+      final linked = _linked(i, d);
+      final tip = _along(d, linked ? half + _overlap : half - _pw / 2);
+      canvas.drawLine(_center, tip, _stroke(color, round: !linked));
+    }
+    canvas.drawCircle(_center, _pw / 2, Paint()..color = color);
+  }
+
+  /// Vague de lumière : 0 (couleur franche) à 1 (éclaircie) selon la
+  /// distance [dist] le long du chemin, mesurée en tuiles depuis la source.
+  Color _liquid(double dist) {
+    final w = _wave;
+    if (w == null) return ZenColors.jade;
+    final total = PipesFlowModel.stubLength * 2 + w.index.length;
+    const reach = 3.5;
+    final p = ((_t - w.start) / pipesWaveSeconds).clamp(0.0, 1.0);
+    final front = Curves.easeInOut.transform(p) * (total + 2 * reach) - reach;
+    final k = (1 - (dist - front).abs() / reach).clamp(0.0, 1.0);
+    return Color.lerp(ZenColors.jade, _glow, Curves.easeInOut.transform(k))!;
+  }
+
+  void _drawLiquid(Canvas canvas, int i) {
+    final lvl = flow.level[i];
+    if (lvl <= 0) return;
+    final mask = masks[i];
+    final half = _cs / 2;
     canvas.save();
-    // Quart de tour animé : le tuyau arrive depuis 90° en arrière.
-    final k = ((t - turnStart[i]) / 0.16).clamp(0.0, 1.0);
-    final residual = -math.pi / 2 * (1 - Curves.easeOut.transform(k));
-    if (residual != 0) {
-      canvas.translate(center.dx, center.dy);
-      canvas.rotate(residual);
-      canvas.translate(-center.dx, -center.dy);
-    }
-    final arms = [
-      for (final d in Dir.all)
-        if (mask & d != 0) d,
-    ];
-    final wall = cs * 0.30, channel = cs * 0.21, liquid = cs * 0.17;
-    final bump = 1 + 0.35 * math.sin(math.pi * swell);
-    final endsOf = {
-      Dir.n: Offset(cs / 2, 0),
-      Dir.e: Offset(cs, cs / 2),
-      Dir.s: Offset(cs / 2, cs),
-      Dir.w: Offset(0, cs / 2),
-    };
-    final lone = arms.length == 1;
-    void tube(double width, Color color) {
-      final p = Paint()
-        ..color = color
-        ..strokeWidth = width
-        ..strokeCap = StrokeCap.butt;
-      for (final d in arms) {
-        canvas.drawLine(center, endsOf[d]!, p);
-      }
-      canvas.drawCircle(center, width / 2, p);
-      if (lone) canvas.drawCircle(center, width * 0.95, p);
-    }
+    canvas.clipRect(Rect.fromLTWH(0, 0, _cs, _cs).inflate(_overlap));
+    var entry = flow.entry[i];
+    if (mask & entry == 0) entry = Dir.all.firstWhere((d) => mask & d != 0);
+    // Rang sur le chemin gagnant et bras qui le prolonge.
+    final rank = _wave?.index[i];
+    final onPath = rank != null;
+    final base = PipesFlowModel.stubLength + (rank ?? 0);
+    final next = onPath ? (i == flow.sinkCell ? Dir.e : _nextDir(i)) : 0;
 
-    tube(wall, flow.level[i] > 0 ? ZenColors.jadeDark : scheme.outline);
-    tube(channel, _ink.withValues(alpha: 0.85));
-
-    if (lvl > 0.001 && arms.isNotEmpty) {
-      var entry = flow.entry[i];
-      if (mask & entry == 0) entry = arms.first;
-      final seed = i * 0.83;
-      // Bras d'entrée, du bord vers le centre ; puis les autres, du centre.
-      final inFill = (lvl * 2).clamp(0.0, 1.0);
-      final outFill = (lvl * 2 - 1).clamp(0.0, 1.0);
-      final paths = <Path>[
-        _wave(endsOf[entry]!, center, inFill, t, seed, liquid),
-        if (outFill > 0)
-          for (final d in arms)
-            if (d != entry)
-              _wave(center, endsOf[d]!, outFill, t, seed + d, liquid),
-      ];
-      final body = Paint()
-        ..color = ZenColors.jade
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = liquid * bump
-        ..strokeCap = StrokeCap.butt
-        ..strokeJoin = StrokeJoin.round;
-      final shine = Paint()
-        ..color = _foam.withValues(alpha: 0.45 + 0.2 * math.sin(t * 2.4 + seed))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = liquid * 0.32
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      for (final p in paths) {
-        canvas.drawPath(p, body);
-      }
-      if (lvl > 0.45) {
-        canvas.drawCircle(
-          center,
-          liquid * bump / 2,
-          Paint()..color = ZenColors.jade,
+    // Bras d'entrée : du bord vers le centre.
+    final inFill = (lvl * 2).clamp(0.0, 1.0);
+    _arm(
+      canvas,
+      from: _along(entry, half + _overlap),
+      dir: -_unit(entry),
+      reach: half + _overlap,
+      full: half + _overlap,
+      frac: inFill,
+      round: false,
+      color: _liquid(onPath ? base + 0.25 : -9),
+      span: onPath ? (base, base + 0.5) : null,
+    );
+    if (inFill < 1) {
+      canvas.restore();
+      return;
+    }
+    canvas.drawCircle(
+      _center,
+      _pw / 2,
+      Paint()..color = _liquid(onPath ? base + 0.5 : -9),
+    );
+    final outFill = (lvl * 2 - 1).clamp(0.0, 1.0);
+    if (outFill > 0) {
+      for (final d in Dir.all) {
+        if (mask & d == 0 || d == entry) continue;
+        final linked = _linked(i, d);
+        _arm(
+          canvas,
+          from: _center,
+          dir: _unit(d),
+          reach: half,
+          full: linked ? half + _overlap : half - _pw / 2,
+          frac: outFill,
+          round: !linked,
+          color: _liquid(onPath && d == next ? base + 0.75 : -9),
+          span: onPath && d == next ? (base + 0.5, base + 1) : null,
         );
-      }
-      for (final p in paths) {
-        canvas.drawPath(p.shift(Offset(0, -liquid * 0.14)), shine);
       }
     }
     canvas.restore();
-
-    if (checkpoints.contains(i)) {
-      final done = lvl > 0.5;
-      canvas.drawCircle(
-        center,
-        cs * 0.21,
-        Paint()..color = scheme.surfaceContainerHighest,
-      );
-      canvas.drawCircle(
-        center,
-        cs * 0.21,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = cs * 0.05
-          ..color = done ? _foam : scheme.surfaceContainerLowest,
-      );
-      canvas.drawCircle(
-        center,
-        cs * 0.09,
-        Paint()..color = done ? ZenColors.jade : const Color(0xFFEDEDEF),
-      );
-    }
   }
 
-  /// Segment de [a] vers [b], rempli sur la fraction [part], avec une
-  /// ondulation latérale douce (nulle aux extrémités pour rester raccordée).
-  Path _wave(
-    Offset a,
-    Offset b,
-    double part,
-    double t,
-    double seed,
-    double width,
-  ) {
-    final end = Offset.lerp(a, b, part)!;
-    final dir = b - a;
-    final len = dir.distance;
-    final normal = Offset(-dir.dy / len, dir.dx / len);
-    final path = Path()..moveTo(a.dx, a.dy);
-    const steps = 6;
-    for (var s = 1; s <= steps; s++) {
-      final u = s / steps * part;
-      final off =
-          math.sin(t * 2.2 + seed + u * 5.0) *
-          width *
-          0.11 *
-          math.sin(math.pi * u);
-      final p = Offset.lerp(a, end, s / steps)!;
-      path.lineTo(p.dx + normal.dx * off, p.dy + normal.dy * off);
-    }
-    return path;
-  }
-
-  /// Tuyau d'amenée (source) ou de sortie (arrivée), dans la demi-colonne.
-  void _drawStub(
-    Canvas canvas,
-    double cs,
-    double t, {
-    required bool source,
-    required double? wt,
+  /// Bras de liquide partant de [from] dans la direction [dir]. À [frac] = 1
+  /// il va jusqu'à [full] ; avant, son front est arrondi et s'arrête à
+  /// `frac * reach` du départ.
+  void _arm(
+    Canvas canvas, {
+    required Offset from,
+    required Offset dir,
+    required double reach,
+    required double full,
+    required double frac,
+    required bool round,
+    required Color color,
+    (double, double)? span,
   }) {
-    final half = cs / 2;
-    final n = size;
-    final row = source ? sourceRow : sinkRow;
-    final cy = row * cs + half;
-    final x0 = source ? 0.0 : half + n * cs;
-    var done = source ? 1.0 : flow.sinkLevel;
-    if (wt != null && wt > 1.2) done = 1.0;
-    final wallW = cs * 0.30, channelW = cs * 0.21, liquidW = cs * 0.17;
-    // Tronçon horizontal, l'eau y va toujours de gauche à droite.
-    final a = Offset(source ? x0 + half * 0.45 : x0, cy);
-    final b = Offset(source ? x0 + half : x0 + half * 0.55, cy);
-    canvas.drawLine(
-      a,
-      b,
-      Paint()
-        ..strokeWidth = wallW
-        ..color = done > 0 ? ZenColors.jadeDark : scheme.outline,
-    );
-    canvas.drawLine(
-      a,
-      b,
-      Paint()
-        ..strokeWidth = channelW
-        ..color = _ink,
-    );
-    if (done > 0) {
-      canvas.drawPath(
-        _wave(a, b, done, t, source ? 0.3 : 1.7, liquidW),
-        Paint()
-          ..color = ZenColors.jade
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = liquidW,
-      );
+    if (frac <= 0) return;
+    if (frac >= 1) {
+      final w = _wave;
+      if (span == null || w == null) {
+        canvas.drawLine(from, from + dir * full, _stroke(color, round: round));
+        return;
+      }
+      // Sur le chemin gagnant : petits tronçons pour une teinte fluide.
+      const parts = 4;
+      for (var k = 0; k < parts; k++) {
+        final a = full * k / parts, b = full * (k + 1) / parts;
+        final mid = span.$1 + (span.$2 - span.$1) * (k + 0.5) / parts;
+        final last = k == parts - 1;
+        canvas.drawLine(
+          from + dir * a,
+          from + dir * (last ? b : b + 0.8),
+          _stroke(_liquid(mid), round: last && round),
+        );
+      }
+      return;
     }
-    if (source) {
-      final o = Offset(x0 + half * 0.45, cy);
-      final r = math.min(half, cs) * 0.72;
-      canvas.drawCircle(o, r, Paint()..color = ZenColors.jade);
-      canvas.drawCircle(o, r * 0.45, Paint()..color = _ink);
-      // Un léger souffle autour de la source.
-      canvas.drawCircle(
-        o,
-        r * (1.15 + 0.08 * math.sin(t * 1.6)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = cs * 0.025
-          ..color = ZenColors.jade.withValues(alpha: 0.25),
-      );
-    } else {
-      final o = Offset(x0 + half * 0.55, cy);
-      final d = math.min(half, cs) * 0.72 * 1.1;
-      final diamond = Path()
-        ..moveTo(o.dx, o.dy - d)
-        ..lineTo(o.dx + d, o.dy)
-        ..lineTo(o.dx, o.dy + d)
-        ..lineTo(o.dx - d, o.dy)
-        ..close();
-      canvas.drawPath(
-        diamond,
-        Paint()..color = Color.lerp(ZenColors.amber, ZenColors.jade, done)!,
-      );
-      canvas.drawPath(
-        diamond,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = d * 0.16
-          ..strokeJoin = StrokeJoin.round
-          ..color = _ink,
-      );
-    }
+    final head = math.max(0.0, frac * reach - _pw / 2);
+    canvas.drawLine(from, from + dir * head, _stroke(color, round: true));
   }
 
-  /// Éclat zen : deux ondes calmes qui partent de l'arrivée.
-  void _drawBurst(Canvas canvas, Size box, double cs, double wt) {
-    const start = 1.35;
-    if (wt < start) return;
-    final o = Offset(cs / 2 + size * cs, sinkRow * cs + cs / 2);
-    final reach = box.longestSide * 0.95;
-    for (var k = 0; k < 2; k++) {
-      final p = ((wt - start - k * 0.28) / 1.0).clamp(0.0, 1.0);
-      if (p <= 0 || p >= 1) continue;
-      final e = Curves.easeOutCubic.transform(p);
-      canvas.drawCircle(
-        o,
-        reach * e,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = cs * (0.16 - 0.1 * p)
-          ..color = (k == 0 ? _foam : ZenColors.sand).withValues(
-            alpha: 0.55 * (1 - p),
-          ),
-      );
+  int _nextDir(int i) {
+    final w = _wave!;
+    final rank = w.index[i]!;
+    for (final d in Dir.all) {
+      final j = PipesEngine.neighbor(size, i, d);
+      if (j >= 0 && w.index[j] == rank + 1) return d;
     }
-    final glow = (1 - ((wt - start) / 1.0).clamp(0.0, 1.0));
+    return 0;
+  }
+
+  void _drawCheckpoint(Canvas canvas, int i) {
+    final done = flow.level[i] >= 0.5;
     canvas.drawCircle(
-      o,
-      cs * (0.6 + 1.2 * (1 - glow)),
-      Paint()..color = ZenColors.jade.withValues(alpha: 0.28 * glow),
+      _center,
+      _pw * 0.78,
+      Paint()..color = done ? _liquidAt(i) : _empty,
+    );
+    canvas.drawCircle(_center, _pw * 0.3, Paint()..color = scheme.surface);
+  }
+
+  Color _liquidAt(int i) {
+    final r = _wave?.index[i];
+    return r == null
+        ? ZenColors.jade
+        : _liquid(PipesFlowModel.stubLength + r + 0.5);
+  }
+
+  /// Tuyaux d'amenée et de sortie, dans les demi-colonnes du plateau.
+  void _drawStubs(Canvas canvas) {
+    final len = PipesFlowModel.stubLength * _cs;
+    final total = _wave == null
+        ? 0.0
+        : PipesFlowModel.stubLength * 2 + _wave!.index.length;
+
+    // Source : toujours pleine.
+    final sy = sourceRow * _cs + _cs / 2;
+    final sa = Offset(len, sy), sb = Offset(_cs / 2 + _overlap, sy);
+    canvas.drawLine(sa, sb, _stroke(_empty));
+    canvas.drawLine(sa, sb, _stroke(_liquid(0.125)));
+    canvas.drawCircle(sa, _pw * 0.8, Paint()..color = _liquid(0));
+
+    // Arrivée : le tuyau se remplit, puis le losange passe au jade.
+    final ey = sinkRow * _cs + _cs / 2;
+    final x0 = _cs / 2 + size * _cs;
+    final ea = Offset(x0 - _overlap, ey), eb = Offset(x0 + len, ey);
+    final f = flow.sinkLevel;
+    canvas.drawLine(ea, eb, _stroke(_empty));
+    if (f > 0) {
+      final head = f >= 1
+          ? eb
+          : Offset(math.max(x0, x0 + f * len - _pw / 2), ey);
+      canvas.drawLine(ea, head, _stroke(_liquid(total - 0.125), round: f < 1));
+    }
+    final d = _pw * 0.95;
+    final diamond = Path()
+      ..moveTo(eb.dx, ey - d)
+      ..lineTo(eb.dx + d, ey)
+      ..lineTo(eb.dx, ey + d)
+      ..lineTo(eb.dx - d, ey)
+      ..close();
+    canvas.drawPath(
+      diamond,
+      Paint()..color = Color.lerp(ZenColors.amber, _liquid(total), f)!,
     );
   }
 
