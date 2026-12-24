@@ -23,6 +23,14 @@ class MahjongController extends GameController {
   /// Compte les glissements des tapis (pour l'animation).
   int beltMoves = 0;
 
+  /// Évènements destinés à l'animation : chaque compteur augmente à chaque
+  /// occurrence, l'interface compare pour savoir quand jouer l'animation.
+  int removeSeq = 0, errorSeq = 0, shuffleSeq = 0;
+
+  /// Dernière paire retirée et dernière tuile bloquée touchée.
+  List<int> lastPair = const [];
+  int? errorTile;
+
   /// Tuiles posées sur un tapis roulant, avec leur sens.
   late final Map<int, bool> beltOf = {
     for (final b in puzzle.belts)
@@ -37,7 +45,10 @@ class MahjongController extends GameController {
   void tap(int i) {
     if (isOver || !present[i]) return;
     if (!isFree(i)) {
-      Haptics.error();
+      // Erreur douce : une vibration légère, pas de pénalité.
+      Haptics.tick();
+      errorTile = i;
+      errorSeq++;
       say(
         'Cette tuile est bloquée : elle est couverte, ou serrée des deux '
         'côtés.',
@@ -52,6 +63,8 @@ class MahjongController extends GameController {
     } else if (faces[s] == faces[i]) {
       present[s] = false;
       present[i] = false;
+      lastPair = [s, i];
+      removeSeq++;
       selected = null;
       hint = null;
       message = null;
@@ -130,6 +143,7 @@ class MahjongController extends GameController {
       return;
     }
     _redistribute();
+    Haptics.tick();
     notifyListeners();
   }
 
@@ -152,6 +166,7 @@ class MahjongController extends GameController {
     }
     selected = null;
     message = null;
+    shuffleSeq++;
     _checkMoves();
   }
 

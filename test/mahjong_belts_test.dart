@@ -24,7 +24,7 @@ void main() {
     expect(p.belts[0].toRight, isTrue);
     expect(p.belts[1].toRight, isFalse);
     for (final b in p.belts) {
-      expect(b.tiles, hasLength(4));
+      expect(b.tiles, hasLength(3));
       expect(b.tiles.every((t) => p.tiles[t].slot.z == 0), isTrue);
     }
   });

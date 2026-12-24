@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../../core/engine/difficulty.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/seed/prng.dart';
 
@@ -65,72 +66,66 @@ abstract final class MahjongLayouts {
     }
   }
 
+  // Dispositions volontairement petites (20 à 40 tuiles, 6 colonnes au plus) :
+  // les tuiles restent grosses, lisibles et faciles à viser du doigt.
+
   static List<TileSlot> classic() {
     final s = <TileSlot>[];
-    _rect(s, 0, 2, 0, 8, 1);
-    _rect(s, 0, 0, 1, 12, 4);
-    _rect(s, 0, 2, 5, 8, 1);
-    _rect(s, 0, -1, 2.5, 1, 1);
-    _rect(s, 0, 12, 2.5, 1, 1);
-    _rect(s, 1, 2, 1, 8, 4);
-    _rect(s, 2, 3, 2, 6, 2);
-    _rect(s, 3, 5, 2, 2, 2);
+    _rect(s, 0, 1, 0, 4, 1);
+    _rect(s, 0, 0, 1, 6, 3);
+    _rect(s, 0, 1, 4, 4, 1);
+    _rect(s, 1, 1, 1, 4, 3);
+    _rect(s, 2, 2, 1.5, 2, 2);
     return s;
   }
 
   static List<TileSlot> cross() {
     final s = <TileSlot>[];
-    _rect(s, 0, 3, 0, 4, 10);
-    _rect(s, 0, 0, 3, 3, 4);
-    _rect(s, 0, 7, 3, 3, 4);
-    _rect(s, 1, 3, 2, 4, 6);
-    _rect(s, 1, 1, 3.5, 2, 3);
-    _rect(s, 1, 7, 3.5, 2, 3);
-    _rect(s, 2, 3.5, 3, 3, 4);
+    _rect(s, 0, 1, 0, 3, 1);
+    _rect(s, 0, 0, 1, 5, 3);
+    _rect(s, 0, 1, 4, 3, 1);
+    _rect(s, 1, 1, 1, 3, 3);
+    _rect(s, 2, 1.5, 2, 2, 1);
     return s;
   }
 
   static List<TileSlot> pyramid() {
     final s = <TileSlot>[];
-    _rect(s, 0, 0, 0, 8, 6);
-    _rect(s, 1, 1, 1, 6, 4);
-    _rect(s, 2, 2, 2, 4, 2);
-    _rect(s, 3, 3, 2.5, 2, 1);
+    _rect(s, 0, 0, 0, 5, 4);
+    _rect(s, 1, 1, 1, 3, 2);
+    _rect(s, 2, 1.5, 1.5, 2, 1);
     return s;
   }
 
   static List<TileSlot> hexagon() {
     final s = <TileSlot>[];
-    const widths = [4, 6, 8, 8, 6, 4];
+    const widths = [3, 5, 5, 3];
     for (var r = 0; r < widths.length; r++) {
-      _rect(s, 0, (8 - widths[r]) / 2, r.toDouble(), widths[r], 1);
+      _rect(s, 0, (5 - widths[r]) / 2, r.toDouble(), widths[r], 1);
     }
-    const upper = [2, 4, 4, 2];
-    for (var r = 0; r < upper.length; r++) {
-      _rect(s, 1, (8 - upper[r]) / 2, r + 1.0, upper[r], 1);
-    }
-    _rect(s, 2, 3, 2, 2, 2);
+    _rect(s, 1, 1, 1, 3, 2);
+    _rect(s, 2, 1.5, 1.5, 2, 1);
     return s;
   }
 
   static List<TileSlot> letterH() {
     final s = <TileSlot>[];
-    _rect(s, 0, 0, 0, 2, 7);
-    _rect(s, 0, 6, 0, 2, 7);
-    _rect(s, 0, 2, 2, 4, 3);
-    _rect(s, 1, 0, 1, 2, 5);
-    _rect(s, 1, 6, 1, 2, 5);
-    _rect(s, 1, 2, 3, 4, 1);
-    _rect(s, 2, 3, 3, 2, 1);
+    _rect(s, 0, 0, 0, 2, 4);
+    _rect(s, 0, 4, 0, 2, 4);
+    _rect(s, 0, 2, 1.5, 2, 1);
+    _rect(s, 1, 0, 1, 2, 2);
+    _rect(s, 1, 4, 1, 2, 2);
+    _rect(s, 2, 0, 1.5, 2, 1);
+    _rect(s, 2, 4, 1.5, 2, 1);
     return s;
   }
 
   static List<TileSlot> islands() {
     final s = <TileSlot>[];
-    for (final x in [0.0, 6.0]) {
-      _rect(s, 0, x, 0, 5, 4);
-      _rect(s, 1, x + 1, 1, 3, 2);
-      _rect(s, 2, x + 2, 1.5, 1, 1);
+    for (final x in [0.0, 3.0]) {
+      _rect(s, 0, x, 0, 2, 4);
+      _rect(s, 1, x, 1, 2, 2);
+      _rect(s, 2, x + 0.5, 1.5, 1, 1);
     }
     return s;
   }
@@ -140,6 +135,17 @@ abstract final class MahjongEngine {
   static MahjongPuzzle generate(GameSession session) {
     final rng = Prng(session.seed);
     var slots = MahjongLayouts.byId(session.variant);
+    // La difficulté détermine le nombre d'étages : moins d'étages, moins de
+    // tuiles et un plateau plus simple.
+    final maxZ = switch (session.difficulty) {
+      Difficulty.easy => 1,
+      Difficulty.medium => 2,
+      _ => 3,
+    };
+    slots = [
+      for (final s in slots)
+        if (s.z <= maxZ) s,
+    ];
     if (slots.length.isOdd) slots = slots.sublist(0, slots.length - 1);
     final faces = _facePairs(slots.length ~/ 2, rng);
     final assigned = assignSolvable(slots, faces, rng);

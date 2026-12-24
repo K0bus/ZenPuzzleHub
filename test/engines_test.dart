@@ -211,13 +211,7 @@ void main() {
           counts[t.face] = (counts[t.face] ?? 0) + 1;
         }
         expect(counts.values.every((c) => c.isEven), isTrue);
-        if (p.tiles.length >= 2 * faceCount) {
-          expect(
-            counts.length,
-            faceCount,
-            reason: 'toutes les faces présentes',
-          );
-        }
+        expect(p.tiles.length, inInclusiveRange(10, 44), reason: 'gros pions');
       });
     }
   });
