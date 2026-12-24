@@ -150,6 +150,17 @@ enum GameKind {
     winMessage: 'Chaque somme est juste. Respire.',
     loseMessage: 'Trop de cases à tort. On respire et on reprend ?',
     color: Color(0xFFD9B44A),
+  ),
+  colorSort(
+    title: 'Tri de tubes',
+    tagline: 'Verse, trie, apaise',
+    rules:
+        'Touche un tube puis un autre pour verser la couche du dessus. Il faut '
+        'une couleur identique au sommet, ou un tube vide, et de la place. '
+        'Chaque tube doit finir plein d’une seule couleur.',
+    winMessage: 'Chaque couleur a retrouvé son tube. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFF5B8DEF),
   );
 
   const GameKind({
@@ -184,6 +195,7 @@ enum GameKind {
     snap,
     pipes,
     numberSum,
+    colorSort,
     sudoku,
   ];
 

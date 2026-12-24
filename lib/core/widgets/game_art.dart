@@ -257,6 +257,36 @@ class _ArtPainter extends CustomPainter {
                 : line(const Color(0xFF55555E), 0.02),
           );
         }
+      case GameKind.colorSort:
+        const tints = [
+          [Color(0xFFE5645F), Color(0xFF5B8DEF), Color(0xFFE5645F)],
+          [Color(0xFF5B8DEF), Color(0xFFF2D15C)],
+          [Color(0xFFF2D15C), Color(0xFF5B8DEF), Color(0xFFF2D15C)],
+        ];
+        final tw = s * 0.15, th = s * 0.46, gap = s * 0.07;
+        final left = (s - (3 * tw + 2 * gap)) / 2, top = s * 0.27;
+        for (var t = 0; t < 3; t++) {
+          final rect = Rect.fromLTWH(left + t * (tw + gap), top, tw, th);
+          final rr = RRect.fromRectAndCorners(
+            rect,
+            bottomLeft: Radius.circular(tw / 2),
+            bottomRight: Radius.circular(tw / 2),
+          );
+          canvas.save();
+          canvas.clipRRect(rr);
+          for (var k = 0; k < tints[t].length; k++) {
+            final h = th * 0.26;
+            canvas.drawRect(
+              Rect.fromLTWH(rect.left, rect.bottom - (k + 1) * h, tw, h),
+              Paint()..color = tints[t][k],
+            );
+          }
+          canvas.restore();
+          canvas.drawRRect(
+            rr.deflate(s * 0.01),
+            line(const Color(0xFF55555E), 0.02),
+          );
+        }
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()

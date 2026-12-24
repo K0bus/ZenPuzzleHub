@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/engine/game_session.dart';
 import '../../core/progress/game_kind.dart';
 import '../arrows/ui/arrows_screen.dart';
+import '../colorsort/ui/colorsort_screen.dart';
 import '../kings/ui/kings_screen.dart';
 import '../mahjong/ui/mahjong_screen.dart';
 import '../numbersum/ui/numbersum_screen.dart';
@@ -18,6 +19,7 @@ Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.arrows => ArrowsScreen(session: session),
   GameKind.mahjong => MahjongScreen(session: session),
   GameKind.numberSum => NumberSumScreen(session: session),
+  GameKind.colorSort => ColorSortScreen(session: session),
 };
 
 Future<void> openGame(BuildContext context, GameSession session) =>
