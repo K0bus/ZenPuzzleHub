@@ -433,6 +433,34 @@ class _ArtPainter extends CustomPainter {
             line(const Color(0xFF55555E), 0.02),
           );
         }
+      case GameKind.nonogram:
+        const pic = [
+          [0, 1, 1, 0],
+          [1, 1, 1, 1],
+          [1, 1, 1, 1],
+          [0, 1, 1, 0],
+        ];
+        final cell = s * 0.13, gap = s * 0.03;
+        final left = s * 0.5 - (4 * cell + 3 * gap) / 2;
+        for (var r = 0; r < 4; r++) {
+          for (var c = 0; c < 4; c++) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(
+                  left + c * (cell + gap),
+                  left + r * (cell + gap),
+                  cell,
+                  cell,
+                ),
+                Radius.circular(s * 0.025),
+              ),
+              Paint()
+                ..color = pic[r][c] == 1
+                    ? ZenColors.cream
+                    : const Color(0xFF2C2C33),
+            );
+          }
+        }
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()

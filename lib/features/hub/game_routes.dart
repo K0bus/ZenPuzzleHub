@@ -10,6 +10,7 @@ import '../colorsort/ui/colorsort_screen.dart';
 import '../kings/ui/kings_screen.dart';
 import '../lights/ui/lights_screen.dart';
 import '../mahjong/ui/mahjong_screen.dart';
+import '../nonogram/ui/nonogram_screen.dart';
 import '../numbersum/ui/numbersum_screen.dart';
 import '../pipes/ui/pipes_screen.dart';
 import '../slide/ui/slide_screen.dart';
@@ -32,6 +33,7 @@ Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.tents => TentsScreen(session: session),
   GameKind.hashi => HashiScreen(session: session),
   GameKind.colorSort => ColorSortScreen(session: session),
+  GameKind.nonogram => NonogramScreen(session: session),
 };
 
 Future<void> openGame(BuildContext context, GameSession session) =>
