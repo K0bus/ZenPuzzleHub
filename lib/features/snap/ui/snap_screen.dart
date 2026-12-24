@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
@@ -7,6 +10,7 @@ import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/snap_engine.dart';
 import '../state/snap_controller.dart';
+import 'snap_trail_anim.dart';
 
 class SnapScreen extends StatelessWidget {
   const SnapScreen({super.key, required this.session});
@@ -60,10 +64,55 @@ class _SnapGameState extends State<_SnapGame> {
   );
 }
 
-class _Board extends StatelessWidget {
+class _Board extends StatefulWidget {
   const _Board({required this.c});
 
   final SnapController c;
+
+  @override
+  State<_Board> createState() => _BoardState();
+}
+
+class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
+  final SnapTrailAnim _anim = SnapTrailAnim();
+  late final Ticker _ticker = createTicker(_onTick);
+  Duration _last = Duration.zero;
+
+  SnapController get c => widget.c;
+
+  @override
+  void initState() {
+    super.initState();
+    c.addListener(_onChange);
+    _onChange();
+  }
+
+  void _onChange() {
+    _anim.sync(c.trail);
+    // Le ticker ne tourne que s'il y a un trait à animer.
+    final need = c.trail.length > 1 || !_anim.settled;
+    if (need && !_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _onTick(Duration t) {
+    final dt = _last == Duration.zero
+        ? 0.016
+        : (t - _last).inMicroseconds / 1e6;
+    _last = t;
+    _anim.step(dt.clamp(0.0, 0.05));
+    if (c.trail.length <= 1 && _anim.settled) _ticker.stop();
+  }
+
+  @override
+  void dispose() {
+    c.removeListener(_onChange);
+    _ticker.dispose();
+    _anim.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AspectRatio(
@@ -101,7 +150,7 @@ class _Board extends StatelessWidget {
           },
           child: CustomPaint(
             size: Size.square(box.maxWidth),
-            painter: _SnapPainter(c, Theme.of(context).colorScheme),
+            painter: _SnapPainter(c, _anim, Theme.of(context).colorScheme),
           ),
         );
       },
@@ -110,9 +159,11 @@ class _Board extends StatelessWidget {
 }
 
 class _SnapPainter extends CustomPainter {
-  _SnapPainter(this.c, this.scheme) : super(repaint: c);
+  _SnapPainter(this.c, this.anim, this.scheme)
+    : super(repaint: Listenable.merge([c, anim]));
 
   final SnapController c;
+  final SnapTrailAnim anim;
   final ColorScheme scheme;
 
   @override
@@ -140,20 +191,35 @@ class _SnapPainter extends CustomPainter {
       );
     }
 
-    if (c.trail.length > 1) {
-      final path = Path()
-        ..moveTo(center(c.trail.first).dx, center(c.trail.first).dy);
-      for (final i in c.trail.skip(1)) {
-        path.lineTo(center(i).dx, center(i).dy);
+    final pts = anim.points(center);
+    if (pts.length > 1) {
+      final len = anim.shown;
+      final base = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cs * 0.34
+        ..strokeCap = StrokeCap.round;
+      const sub = 3; // sous-segments par pas, pour un dégradé fluide
+      for (var i = 0; i < pts.length - 1; i++) {
+        for (var j = 0; j < sub; j++) {
+          final a = Offset.lerp(pts[i], pts[i + 1], j / sub)!;
+          final b = Offset.lerp(pts[i], pts[i + 1], (j + 1) / sub)!;
+          final pos = i + (j + 0.5) / sub;
+          final t = len <= 0 ? 0.0 : (pos / len).clamp(0.0, 1.0);
+          final glow = SnapTrailAnim.pulse(anim.flow, pos, len);
+          base.color = Color.lerp(
+            SnapTrailAnim.gradient(t),
+            const Color(0xFFFFF3E6),
+            glow * 0.55,
+          )!;
+          canvas.drawLine(a, b, base);
+        }
       }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = accent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = cs * 0.34
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
+      // Pointe qui respire.
+      final breath = 0.5 + 0.5 * math.sin(anim.flow * 2 * math.pi * 2);
+      canvas.drawCircle(
+        pts.last,
+        cs * (0.2 + 0.03 * breath),
+        Paint()..color = const Color(0xFFFFF3E6).withValues(alpha: 0.85),
       );
     }
 
@@ -176,5 +242,6 @@ class _SnapPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SnapPainter old) => old.c != c || old.scheme != scheme;
+  bool shouldRepaint(_SnapPainter old) =>
+      old.c != c || old.anim != anim || old.scheme != scheme;
 }
