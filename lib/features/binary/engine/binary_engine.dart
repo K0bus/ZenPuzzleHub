@@ -165,11 +165,20 @@ class BinaryRules {
   ];
 
   /// Compte les grilles complètes compatibles avec [start] (jusqu'à [limit]).
-  int countSolutions(List<int> start, {int limit = 2}) {
+  ///
+  /// [maxNodes] borne l'effort (de façon déterministe, sans horloge : le défi
+  /// du jour reste le même pour tous) ; au-delà, on répond [limit], c'est-à-dire
+  /// « grille jugée ambiguë ».
+  int countSolutions(List<int> start, {int limit = 2, int? maxNodes}) {
     final g = List<int>.of(start);
     var count = 0;
+    var nodes = 0;
     void rec() {
       if (count >= limit) return;
+      if (maxNodes != null && ++nodes > maxNodes) {
+        count = limit;
+        return;
+      }
       var best = -1;
       var bestCands = const <int>[];
       for (var i = 0; i < g.length; i++) {
@@ -226,6 +235,9 @@ abstract final class BinaryEngine {
 
   static const _maxRefusals = 14;
 
+  /// Effort maximal pour prouver l'unicité d'une grille allégée.
+  static const _maxNodes = 500;
+
   static BinaryPuzzle generateWith(
     Prng rng,
     Difficulty difficulty, {
@@ -275,7 +287,7 @@ abstract final class BinaryEngine {
       if (clues <= target || refused >= _maxRefusals) break;
       final keep = givens[i];
       givens[i] = 0;
-      if (rules.countSolutions(givens) == 1) {
+      if (rules.countSolutions(givens, maxNodes: _maxNodes) == 1) {
         clues--;
       } else {
         givens[i] = keep;
