@@ -111,9 +111,14 @@ class ColorSortPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final n = tubes.length;
-    if (n == 0) return;
+    if (n == 0 || !size.width.isFinite || !size.height.isFinite) return;
+    if (size.width < 8 || size.height < 8) return;
     final lay = SortLayout(size, n, capacity);
     final w = lay.w;
+    if (!w.isFinite || w < 2) return;
+    // Progression adoucie : le niveau monte et descend sans à-coup.
+    final t = pourT.isFinite ? pourT.clamp(0.0, 1.0) : 1.0;
+    final eased = Curves.easeInOutSine.transform(t);
     final tubeRRect = BorderRadius.vertical(
       top: Radius.circular(w * 0.1),
       bottom: Radius.circular(w * 0.5),
@@ -124,10 +129,10 @@ class ColorSortPainter extends CustomPainter {
     final liquidTop = <double>[];
 
     for (var i = 0; i < n; i++) {
-      final t = tubes[i];
+      final tube = tubes[i];
       final lift = i < lifts.length ? lifts[i] : 0.0;
       var dy = -lift * w * 0.45;
-      if (winT > 0 && winT < 1 && t.isNotEmpty) {
+      if (winT > 0 && winT < 1 && tube.isNotEmpty) {
         final k = ((winT * 1.7) - i * 0.07).clamp(0.0, 1.0);
         dy -= math.sin(k * math.pi) * w * 0.12;
       }
@@ -138,14 +143,14 @@ class ColorSortPainter extends CustomPainter {
       canvas.drawRRect(shape, Paint()..color = empty);
 
       // Couches : celles qui partent ou arrivent sont partielles.
-      final segs = <(int, double)>[for (final c in t) (c, 1.0)];
+      final segs = <(int, double)>[for (final c in tube) (c, 1.0)];
       final p = pour;
-      if (p != null && pourT < 1) {
-        if (i == p.src) segs.add((p.color, (1 - pourT) * p.count));
+      if (p != null && t < 1) {
+        if (i == p.src) segs.add((p.color, (1 - eased) * p.count));
         if (i == p.dst) {
           for (var k = 0; k < p.count && k < segs.length; k++) {
             final idx = segs.length - 1 - k;
-            segs[idx] = (segs[idx].$1, pourT);
+            segs[idx] = (segs[idx].$1, eased);
           }
         }
       }
@@ -193,11 +198,11 @@ class ColorSortPainter extends CustomPainter {
       canvas.restore();
 
       // Contour : sélection, indice, tube terminé.
-      final done = _done(t);
+      final done = _done(tube);
       var stroke = outline;
       var width = lay.rim;
       if (done) {
-        final tint = colorSortPalette[t.first % colorSortPalette.length];
+        final tint = colorSortPalette[tube.first % colorSortPalette.length];
         stroke = Color.lerp(
           tint,
           ZenColors.jade,
@@ -223,15 +228,15 @@ class ColorSortPainter extends CustomPainter {
 
     // Filet de liquide qui passe d'un tube à l'autre.
     final p = pour;
-    if (p != null && pourT > 0 && pourT < 1) {
-      final env = math.min(1.0, math.min(pourT / 0.15, (1 - pourT) / 0.15));
+    if (p != null && t > 0 && t < 1 && p.src < n && p.dst < n) {
+      final env = math.min(1.0, math.min(t / 0.15, (1 - t) / 0.15));
       final from = lay.top(p.src);
       final to = lay.top(p.dst);
       final dir = to.dx == from.dx ? 0.0 : (to.dx > from.dx ? 1.0 : -1.0);
       final sx = from.dx + dir * w * 0.3;
       final sy = from.dy + offsets[p.src];
       final level =
-          (tubes[p.dst].length - p.count + p.count * pourT) * lay.unit;
+          (tubes[p.dst].length - p.count + p.count * eased) * lay.unit;
       final ey = lay.bottom(p.dst) + offsets[p.dst] - lay.rim - level;
       final ex = to.dx;
       final path = Path()

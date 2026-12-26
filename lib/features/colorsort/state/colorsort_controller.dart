@@ -102,7 +102,7 @@ class ColorSortController extends GameController {
 
   @override
   Hint computeHint() {
-    final plan = ColorSortEngine.solve(tubes, capacity, maxNodes: 40000);
+    final plan = ColorSortEngine.solve(tubes, capacity, maxNodes: 15000);
     if (plan == null || plan.isEmpty) {
       return const Hint(
         'Plus de chemin évident depuis ici. Annule quelques coups, ou '
