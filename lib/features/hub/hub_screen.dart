@@ -92,16 +92,15 @@ class HubScreen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
+                                // À la ligne plutôt que de couper « Niveau » en deux
+                                // sur les écrans étroits.
+                                Wrap(
+                                  spacing: 12,
+                                  crossAxisAlignment: WrapCrossAlignment.end,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Niveau ${level.level}',
-                                        style: theme.textTheme.headlineMedium,
-                                      ),
+                                    Text(
+                                      'Niveau ${level.level}',
+                                      style: theme.textTheme.headlineMedium,
                                     ),
                                     Text(
                                       '${level.current} / ${level.needed} XP',

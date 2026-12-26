@@ -263,124 +263,140 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                 widget.livesStyle == LivesStyle.dots
             ? widget.session.modeLabel
             : null;
+        // Le texte du plateau et du pavé suit la taille des cases, pas celle
+        // des réglages d'accessibilité : sinon il déborde de ses cases.
+        final board = MediaQuery.withNoTextScaling(child: widget.board);
         return Stack(
           children: [
             Scaffold(
               body: SafeArea(
-                child: Column(
-                  children: [
-                    ZenHeader(
-                      title: widget.session.kind.title,
-                      subtitle: variantTag == null
-                          ? widget.session.subtitle
-                          : widget.session.shortSubtitle,
-                      pebbles: progress.pebbles - _pendingGain,
-                      pillKey: _pillKey,
-                      action: TutorialButton(kind: widget.session.kind),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
-                      child: Column(
-                        children: [
-                          if (lives != null || variantTag != null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: Row(
-                                children: [
-                                  if (variantTag != null)
-                                    Text(
-                                      variantTag,
-                                      style: theme.textTheme.bodyLarge
-                                          ?.copyWith(
-                                            color: scheme.secondary,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                  const Spacer(),
-                                  ?lives,
-                                ],
-                              ),
-                            ),
-                          if (widget.progress != null)
-                            widget.progress!(context),
-                          if (c.maxLives != null &&
-                              widget.livesStyle == LivesStyle.bar)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 14),
-                              child: ProgressLine(
-                                label: 'Vies',
-                                value: c.lives! / c.maxLives!,
-                                color: ZenColors.jade,
-                                trailing: '${c.lives}',
-                              ),
-                            ),
-                        ],
+                child: _MinHeight(
+                  child: Column(
+                    children: [
+                      ZenHeader(
+                        title: widget.session.kind.title,
+                        subtitle: variantTag == null
+                            ? widget.session.subtitle
+                            : widget.session.shortSubtitle,
+                        pebbles: progress.pebbles - _pendingGain,
+                        pillKey: _pillKey,
+                        action: TutorialButton(kind: widget.session.kind),
                       ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
-                        child: switch (widget.frame) {
-                          BoardFrame.fill => ZenCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Center(child: widget.board),
-                          ),
-                          BoardFrame.tight => Center(
-                            child: ZenCard(
-                              padding: const EdgeInsets.all(12),
-                              child: widget.board,
-                            ),
-                          ),
-                          BoardFrame.none => Center(child: widget.board),
-                        },
-                      ),
-                    ),
-                    // Place toujours réservée : le plateau ne bouge pas quand
-                    // un message ou un indice apparaît.
-                    SizedBox(
-                      height: _bannerSlot,
-                      child: Center(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOutCubic,
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween(
-                                    begin: const Offset(0, 0.15),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: child,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+                        child: Column(
+                          children: [
+                            if (lives != null || variantTag != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: Row(
+                                  children: [
+                                    if (variantTag != null)
+                                      Flexible(
+                                        child: Text(
+                                          variantTag,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodyLarge
+                                              ?.copyWith(
+                                                color: scheme.secondary,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ),
+                                    const Spacer(),
+                                    ?lives,
+                                  ],
                                 ),
                               ),
-                          child: banner == null
-                              ? KeyedSubtree(
-                                  key: const ValueKey('help'),
-                                  child: helpLine ?? const SizedBox.shrink(),
-                                )
-                              : _Banner(
-                                  key: ValueKey(banner),
-                                  text: banner,
-                                  isHint: c.hint != null,
-                                  onClose: c.clearHint,
+                            if (widget.progress != null)
+                              widget.progress!(context),
+                            if (c.maxLives != null &&
+                                widget.livesStyle == LivesStyle.bar)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 14),
+                                child: ProgressLine(
+                                  label: 'Vies',
+                                  value: c.lives! / c.maxLives!,
+                                  color: ZenColors.jade,
+                                  trailing: '${c.lives}',
                                 ),
+                              ),
+                          ],
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: tools,
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
+                          child: switch (widget.frame) {
+                            BoardFrame.fill => ZenCard(
+                              padding: const EdgeInsets.all(14),
+                              child: Center(child: board),
+                            ),
+                            BoardFrame.tight => Center(
+                              child: ZenCard(
+                                padding: const EdgeInsets.all(12),
+                                child: board,
+                              ),
+                            ),
+                            BoardFrame.none => Center(child: board),
+                          },
+                        ),
                       ),
-                    ),
-                    if (widget.bottom != null)
+                      // Place toujours réservée : le plateau ne bouge pas quand
+                      // un message ou un indice apparaît.
+                      SizedBox(
+                        height: _bannerSlot,
+                        child: Center(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOutCubic,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween(
+                                      begin: const Offset(0, 0.15),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: banner == null
+                                ? KeyedSubtree(
+                                    key: const ValueKey('help'),
+                                    child: helpLine ?? const SizedBox.shrink(),
+                                  )
+                                : _Banner(
+                                    key: ValueKey(banner),
+                                    text: banner,
+                                    isHint: c.hint != null,
+                                    onClose: c.clearHint,
+                                  ),
+                          ),
+                        ),
+                      ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                        child: widget.bottom!,
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                        // Les outils passent à la ligne plutôt que de déborder
+                        // (petits écrans, texte agrandi).
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceEvenly,
+                          crossAxisAlignment: WrapCrossAlignment.start,
+                          spacing: 6,
+                          runSpacing: 10,
+                          children: tools,
+                        ),
                       ),
-                  ],
+                      if (widget.bottom != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+                          child: MediaQuery.withNoTextScaling(
+                            child: widget.bottom!,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -424,6 +440,26 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
       },
     );
   }
+}
+
+/// Hauteur minimale de l'écran de jeu : en dessous (paysage), la page défile
+/// plutôt que de déborder.
+class _MinHeight extends StatelessWidget {
+  const _MinHeight({required this.child});
+
+  final Widget child;
+
+  static const _min = 520.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (!box.hasBoundedHeight || box.maxHeight >= _min) return child;
+      return SingleChildScrollView(
+        child: SizedBox(height: _min, child: child),
+      );
+    },
+  );
 }
 
 class _Banner extends StatelessWidget {

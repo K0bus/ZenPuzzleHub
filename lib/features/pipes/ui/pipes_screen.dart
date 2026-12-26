@@ -69,14 +69,22 @@ class _PipesGameState extends State<_PipesGame> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Text(
-                'Étapes ${steps.where(_c.wet.contains).length} / ${steps.length}',
-                style: muted,
+              Flexible(
+                child: Text(
+                  'Étapes ${steps.where(_c.wet.contains).length} / ${steps.length}',
+                  style: muted,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
-              Text(
-                reached ? 'Arrivée atteinte' : 'Arrivée à atteindre',
-                style: muted,
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  reached ? 'Arrivée atteinte' : 'Arrivée à atteindre',
+                  style: muted,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
