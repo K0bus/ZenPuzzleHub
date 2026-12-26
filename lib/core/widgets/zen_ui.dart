@@ -129,12 +129,21 @@ class ToolButton extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        Text(
-          label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: active
-                ? theme.colorScheme.primary
-                : theme.colorScheme.onSurfaceVariant,
+        // Libellé plafonné : la rangée d'outils reste sur une ligne ou deux.
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 104),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            textScaler: MediaQuery.textScalerOf(context)
+                .clamp(maxScaleFactor: 1.2),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: active
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],
@@ -259,14 +268,31 @@ class ProgressLine extends StatelessWidget {
     );
     return Row(
       children: [
-        Text(label, style: muted),
+        Flexible(
+          flex: 3,
+          child: Text(
+            label,
+            style: muted,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         const SizedBox(width: 16),
         Expanded(
+          flex: 4,
           child: ZenBar(value: value, color: color),
         ),
         if (trailing != null) ...[
           const SizedBox(width: 16),
-          Text(trailing!, style: muted),
+          Flexible(
+            flex: 2,
+            child: Text(
+              trailing!,
+              style: muted,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ],
     );
@@ -431,6 +457,7 @@ class PrimaryButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(32),
         ),
         alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -438,12 +465,16 @@ class PrimaryButton extends StatelessWidget {
               Icon(icon, color: scheme.onPrimary, size: 26),
               const SizedBox(width: 12),
             ],
-            Text(
-              label,
-              style: TextStyle(
-                color: scheme.onPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

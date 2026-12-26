@@ -399,7 +399,8 @@ class _MahjongPainter extends CustomPainter {
     for (final rm in anim.removals) {
       final t = ((anim.now - rm.start) / _Anim.removeDur).clamp(0.0, 1.0);
       final glow = Curves.easeOut.transform((t / 0.35).clamp(0.0, 1.0));
-      final fade = 1 - Curves.easeInCubic.transform(((t - 0.3) / 0.7));
+      final fade =
+          1 - Curves.easeInCubic.transform(((t - 0.3) / 0.7).clamp(0.0, 1.0));
       final from = geo.rect(slots[rm.tile]);
       final to = geo.rect(slots[rm.toward]);
       final move = Curves.easeInOut.transform(t) * 0.35;

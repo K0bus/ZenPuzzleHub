@@ -150,97 +150,103 @@ class _GameOverlayState extends State<GameOverlay>
     );
     final card = ColoredBox(
       color: scheme.surface.withValues(alpha: 0.88),
+      // Défile si la carte dépasse (petit écran, texte agrandi).
       child: Center(
-        child: Reveal(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: ZenCard(
-              padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PebbleStack(
-                    size: 72,
-                    animate: true,
-                    delay: const Duration(milliseconds: 150),
-                    onLand: (_) => Haptics.tick(),
-                  ),
-                  const SizedBox(height: 20),
-                  Reveal(
-                    delay: _reduced
-                        ? Duration.zero
-                        : const Duration(milliseconds: 600),
-                    child: Text(
-                      won ? 'Bien joué' : 'Une pause',
-                      style: theme.textTheme.headlineMedium,
+        child: SingleChildScrollView(
+          child: Reveal(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: ZenCard(
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PebbleStack(
+                      size: 72,
+                      animate: true,
+                      delay: const Duration(milliseconds: 150),
+                      onLand: (_) => Haptics.tick(),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    won
-                        ? (controller.perfect
-                              ? 'Sans la moindre erreur. Respire.'
-                              : kind.winMessage)
-                        : kind.loseMessage,
-                    textAlign: TextAlign.center,
-                    style: muted,
-                  ),
-                  if (won) ...[
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Reveal(
-                          delay: after(0),
-                          child: _Stat(
-                            value: Text(
-                              formatDuration(controller.elapsed),
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            label: 'Temps',
-                          ),
-                        ),
-                        Reveal(
-                          delay: after(1),
-                          child: _Stat(
-                            value: RewardTag(
-                              reward.pebbles + reward.bonus,
-                              key: _tagKey,
-                            ),
-                            label: reward.bonus > 0
-                                ? 'dont ${reward.bonus} de défis'
-                                : 'Galets',
-                          ),
-                        ),
-                        Reveal(
-                          delay: after(2),
-                          child: _Stat(
-                            value: Text(
-                              '+${reward.xp}',
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            label: 'XP',
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 20),
+                    Reveal(
+                      delay: _reduced
+                          ? Duration.zero
+                          : const Duration(milliseconds: 600),
+                      child: Text(
+                        won ? 'Bien joué' : 'Une pause',
+                        style: theme.textTheme.headlineMedium,
+                      ),
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      won
+                          ? (controller.perfect
+                                ? 'Sans la moindre erreur. Respire.'
+                                : kind.winMessage)
+                          : kind.loseMessage,
+                      textAlign: TextAlign.center,
+                      style: muted,
+                    ),
+                    if (won) ...[
+                      const SizedBox(height: 24),
+                      Wrap(
+                        alignment: WrapAlignment.spaceEvenly,
+                        crossAxisAlignment: WrapCrossAlignment.start,
+                        spacing: 16,
+                        runSpacing: 12,
+                        children: [
+                          Reveal(
+                            delay: after(0),
+                            child: _Stat(
+                              value: Text(
+                                formatDuration(controller.elapsed),
+                                style: theme.textTheme.titleLarge,
+                              ),
+                              label: 'Temps',
+                            ),
+                          ),
+                          Reveal(
+                            delay: after(1),
+                            child: _Stat(
+                              value: RewardTag(
+                                reward.pebbles + reward.bonus,
+                                key: _tagKey,
+                              ),
+                              label: reward.bonus > 0
+                                  ? 'dont ${reward.bonus} de défis'
+                                  : 'Galets',
+                            ),
+                          ),
+                          Reveal(
+                            delay: after(2),
+                            child: _Stat(
+                              value: Text(
+                                '+${reward.xp}',
+                                style: theme.textTheme.titleLarge,
+                              ),
+                              label: 'XP',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 28),
+                    if (won && session.type == SessionType.free)
+                      PrimaryButton(
+                        label: 'Nouvelle grille',
+                        icon: Icons.play_arrow_rounded,
+                        onTap: widget.onNext,
+                      ),
+                    if (!won)
+                      PrimaryButton(
+                        label: 'Recommencer',
+                        icon: Icons.refresh_rounded,
+                        onTap: widget.onRetry,
+                      ),
+                    const SizedBox(height: 10),
+                    SecondaryButton(label: 'Accueil', onTap: widget.onHome),
                   ],
-                  const SizedBox(height: 28),
-                  if (won && session.type == SessionType.free)
-                    PrimaryButton(
-                      label: 'Nouvelle grille',
-                      icon: Icons.play_arrow_rounded,
-                      onTap: widget.onNext,
-                    ),
-                  if (!won)
-                    PrimaryButton(
-                      label: 'Recommencer',
-                      icon: Icons.refresh_rounded,
-                      onTap: widget.onRetry,
-                    ),
-                  const SizedBox(height: 10),
-                  SecondaryButton(label: 'Accueil', onTap: widget.onHome),
-                ],
+                ),
               ),
             ),
           ),
