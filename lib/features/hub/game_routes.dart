@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/engine/game_session.dart';
 import '../../core/progress/game_kind.dart';
+import '../../core/tutorial/tutorial_auto_open.dart';
 import '../arrows/ui/arrows_screen.dart';
 import '../binary/ui/binary_screen.dart';
 import '../flood/ui/flood_screen.dart';
@@ -36,9 +37,15 @@ Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.nonogram => NonogramScreen(session: session),
 };
 
+/// Ouvre une partie ; à la toute première partie d'un jeu, le tutoriel
+/// s'affiche une fois.
 Future<void> openGame(BuildContext context, GameSession session) =>
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => gameScreen(session)));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            TutorialAutoOpen(kind: session.kind, child: gameScreen(session)),
+      ),
+    );
 
 void replaceGame(BuildContext context, GameSession session) => Navigator.of(
   context,

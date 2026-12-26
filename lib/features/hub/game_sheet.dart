@@ -6,6 +6,7 @@ import '../../core/engine/game_session.dart';
 import '../../core/progress/game_kind.dart';
 import '../../core/progress/progress.dart';
 import '../../core/storage/prefs_store.dart';
+import '../../core/tutorial/tutorial_screen.dart';
 import '../../core/widgets/game_art.dart';
 import '../../core/widgets/pebble.dart';
 import '../../core/widgets/variant_art.dart';
@@ -131,6 +132,15 @@ class _GameSheetState extends ConsumerState<GameSheet> {
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: scheme.onSurfaceVariant,
                 height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showTutorial(context, kind),
+                icon: const Icon(Icons.help_outline_rounded),
+                label: const Text('Comment jouer ?'),
               ),
             ),
             if (kind.hasVariants) ...[

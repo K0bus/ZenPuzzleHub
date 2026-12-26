@@ -9,6 +9,7 @@ import '../engine/game_session.dart';
 import '../feedback/feedback_service.dart';
 import '../progress/progress.dart';
 import '../theme/app_theme.dart';
+import '../tutorial/tutorial_button.dart';
 import 'game_overlay.dart';
 import 'pebble.dart';
 import 'zen_ui.dart';
@@ -275,6 +276,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                           : widget.session.shortSubtitle,
                       pebbles: progress.pebbles - _pendingGain,
                       pillKey: _pillKey,
+                      action: TutorialButton(kind: widget.session.kind),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
