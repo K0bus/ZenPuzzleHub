@@ -5,6 +5,7 @@ import '../seed/daily_seed.dart';
 import '../storage/prefs_store.dart';
 import 'challenges.dart';
 import 'game_kind.dart';
+import 'stats.dart';
 
 /// Un niveau et l'avancée vers le suivant.
 class LevelInfo {
@@ -227,7 +228,12 @@ class Progress {
 
 /// Ce que rapporte une grille terminée.
 class WinReward {
-  const WinReward({this.pebbles = 0, this.xp = 0, this.bonus = 0});
+  const WinReward({
+    this.pebbles = 0,
+    this.xp = 0,
+    this.bonus = 0,
+    this.badges = const [],
+  });
 
   /// Galets de la grille (difficulté + sans faute).
   final int pebbles;
@@ -235,10 +241,14 @@ class WinReward {
 
   /// Galets des défis terminés grâce à cette grille.
   final int bonus;
+
+  /// Succès obtenus grâce à cette grille.
+  final List<String> badges;
 }
 
 class ProgressController extends Notifier<Progress> {
-  static const _key = 'progress.v2';
+  static const storageKey = 'progress.v2';
+  static const _key = storageKey;
 
   @override
   Progress build() {
@@ -251,6 +261,7 @@ class ProgressController extends Notifier<Progress> {
   void reset() {
     state = const Progress();
     ref.read(prefsStoreProvider).remove(_key);
+    ref.read(statsProvider.notifier).reset();
   }
 
   void _save(Progress next) {
@@ -264,6 +275,9 @@ class ProgressController extends Notifier<Progress> {
     Duration time, {
     required bool perfect,
   }) {
+    // Les stats doivent être chargées (et migrées) avant la première
+    // écriture de la progression, qui est leur source de migration.
+    final statsController = ref.read(statsProvider.notifier);
     final p = state;
     final now = today();
     final day = dateKey(now);
@@ -321,8 +335,18 @@ class ProgressController extends Notifier<Progress> {
     }
     next = next.copyWith(pebbles: next.pebbles + bonus, claimed: claimed);
     _save(next);
-    return WinReward(pebbles: earned, xp: xp, bonus: bonus);
+    final badges = statsController.recordWin(
+      kind: kind,
+      difficulty: session.difficulty,
+      time: time,
+      perfect: perfect,
+      progress: next,
+    );
+    return WinReward(pebbles: earned, xp: xp, bonus: bonus, badges: badges);
   }
+
+  /// Remplace la progression (import d'une sauvegarde).
+  void restore(Progress next) => _save(next);
 
   /// Consomme un indice : offert (3 par jour), sinon payé en galets.
   /// Renvoie `false` s'il n'y a ni indice offert ni assez de galets.

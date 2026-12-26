@@ -1,0 +1,293 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../engine/difficulty.dart';
+import '../seed/daily_seed.dart';
+import '../storage/prefs_store.dart';
+import 'badges.dart';
+import 'game_kind.dart';
+import 'progress.dart';
+import 'streak.dart';
+
+/// Statistiques détaillées d'un jeu.
+class GameRecord {
+  const GameRecord({
+    this.played = 0,
+    this.wins = 0,
+    this.perfect = 0,
+    this.seconds = 0,
+    this.best = const {},
+  });
+
+  factory GameRecord.fromJson(Map<String, dynamic> json) => GameRecord(
+    played: json['played'] as int? ?? 0,
+    wins: json['wins'] as int? ?? 0,
+    perfect: json['perfect'] as int? ?? 0,
+    seconds: json['seconds'] as int? ?? 0,
+    best: {
+      ...?(json['best'] as Map<String, dynamic>?)?.map(
+        (k, v) => MapEntry(k, v as int),
+      ),
+    },
+  );
+
+  /// Parties terminées (gagnées ou perdues).
+  final int played;
+  final int wins;
+  final int perfect;
+
+  /// Temps passé sur les grilles terminées.
+  final int seconds;
+
+  /// Meilleur temps (en secondes) par difficulté ([Difficulty.name]).
+  final Map<String, int> best;
+
+  GameRecord copyWith({
+    int? played,
+    int? wins,
+    int? perfect,
+    int? seconds,
+    Map<String, int>? best,
+  }) => GameRecord(
+    played: played ?? this.played,
+    wins: wins ?? this.wins,
+    perfect: perfect ?? this.perfect,
+    seconds: seconds ?? this.seconds,
+    best: best ?? this.best,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'played': played,
+    'wins': wins,
+    'perfect': perfect,
+    'seconds': seconds,
+    'best': best,
+  };
+}
+
+/// Statistiques et succès. Stockés à part de [Progress] (clé `stats.v1`) pour
+/// ne pas toucher aux données existantes.
+class Stats {
+  const Stats({
+    this.games = const {},
+    this.activeDays = const {},
+    this.unlocked = const {},
+    this.fullDays = const {},
+  });
+
+  /// Version du format stocké ; à incrémenter avec une migration.
+  static const version = 1;
+
+  factory Stats.fromJson(Map<String, dynamic> json) {
+    final games = <GameKind, GameRecord>{};
+    (json['games'] as Map<String, dynamic>? ?? {}).forEach((name, value) {
+      final kind = GameKind.byName(name);
+      if (kind != null) {
+        games[kind] = GameRecord.fromJson(value as Map<String, dynamic>);
+      }
+    });
+    return Stats(
+      games: games,
+      activeDays: {...?(json['days'] as List?)?.cast<int>()},
+      unlocked: {
+        ...?(json['badges'] as Map<String, dynamic>?)?.map(
+          (k, v) => MapEntry(k, v as String),
+        ),
+      },
+      fullDays: {...?(json['fullDays'] as List?)?.cast<int>()},
+    );
+  }
+
+  /// Reprend l'historique d'une progression antérieure à `stats.v1` : les
+  /// victoires, meilleurs temps, jours actifs et défis du jour sont conservés.
+  /// Les badges déjà mérités sont accordés sans fanfare.
+  factory Stats.migrate(Progress p) {
+    final days = <int>{};
+    for (final entry in p.dailyDone) {
+      final date = DateTime.tryParse(entry.split('|').first);
+      if (date != null) days.add(dayNumber(date));
+    }
+    final last = p.lastPlayDate == null
+        ? null
+        : DateTime.tryParse(p.lastPlayDate!);
+    if (last != null) {
+      // La série enregistrée donne les derniers jours de jeu.
+      for (var i = 0; i < p.streak; i++) {
+        days.add(dayNumber(last) - i);
+      }
+    }
+    final perDay = <String, Set<String>>{};
+    for (final e in p.dailyDone) {
+      final parts = e.split('|');
+      if (parts.length == 2) (perDay[parts[0]] ??= {}).add(parts[1]);
+    }
+    final full = {
+      for (final e in perDay.entries)
+        if (e.value.length >= GameKind.ordered.length)
+          dayNumber(DateTime.parse(e.key)),
+    };
+    var stats = Stats(
+      games: {
+        for (final e in p.games.entries)
+          e.key: GameRecord(played: e.value.wins, wins: e.value.wins),
+      },
+      activeDays: days,
+      fullDays: full,
+    );
+    stats = stats.withBadges(dateKey(today()));
+    return stats;
+  }
+
+  final Map<GameKind, GameRecord> games;
+
+  /// Jours (voir [dayNumber]) où au moins une grille a été terminée.
+  final Set<int> activeDays;
+
+  /// Succès obtenus : identifiant → date d'obtention.
+  final Map<String, String> unlocked;
+
+  /// Jours où tous les défis du jour ont été terminés.
+  final Set<int> fullDays;
+
+  GameRecord game(GameKind kind) => games[kind] ?? const GameRecord();
+
+  int get totalWins => games.values.fold(0, (a, g) => a + g.wins);
+  int get totalPlayed => games.values.fold(0, (a, g) => a + g.played);
+  int get totalPerfect => games.values.fold(0, (a, g) => a + g.perfect);
+  int get totalSeconds => games.values.fold(0, (a, g) => a + g.seconds);
+
+  bool hasBestAt(String difficulty) =>
+      games.values.any((g) => g.best.containsKey(difficulty));
+
+  StreakResult streakAt(DateTime date) =>
+      softStreak(activeDays, dayNumber(date));
+
+  int get bestStreak => softStreak(activeDays, dayNumber(today())).best;
+
+  bool isUnlocked(String id) => unlocked.containsKey(id);
+
+  /// Accorde les succès mérités ; [newly] reçoit leurs identifiants.
+  Stats withBadges(String date, {List<String>? newly}) {
+    final next = {...unlocked};
+    for (final b in badges) {
+      if (!next.containsKey(b.id) && b.test(this)) {
+        next[b.id] = date;
+        newly?.add(b.id);
+      }
+    }
+    return next.length == unlocked.length ? this : copyWith(unlocked: next);
+  }
+
+  Stats copyWith({
+    Map<GameKind, GameRecord>? games,
+    Set<int>? activeDays,
+    Map<String, String>? unlocked,
+    Set<int>? fullDays,
+  }) => Stats(
+    games: games ?? this.games,
+    activeDays: activeDays ?? this.activeDays,
+    unlocked: unlocked ?? this.unlocked,
+    fullDays: fullDays ?? this.fullDays,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'v': version,
+    'games': {for (final e in games.entries) e.key.name: e.value.toJson()},
+    'days': activeDays.toList()..sort(),
+    'badges': unlocked,
+    'fullDays': fullDays.toList()..sort(),
+  };
+}
+
+class StatsController extends Notifier<Stats> {
+  static const key = 'stats.v1';
+
+  @override
+  Stats build() {
+    final store = ref.read(prefsStoreProvider);
+    final json = store.readJson(key);
+    if (json != null) return Stats.fromJson(json);
+    // Première ouverture depuis l'arrivée des statistiques : on reprend
+    // l'historique de l'ancienne progression.
+    final legacy = store.readJson(ProgressController.storageKey);
+    final migrated = legacy == null
+        ? const Stats()
+        : Stats.migrate(Progress.fromJson(legacy));
+    store.writeJson(key, migrated.toJson());
+    return migrated;
+  }
+
+  void _save(Stats next) {
+    state = next;
+    ref.read(prefsStoreProvider).writeJson(key, next.toJson());
+  }
+
+  /// Efface statistiques et succès (réinitialisation de la progression).
+  void reset() {
+    state = const Stats();
+    ref.read(prefsStoreProvider).remove(key);
+  }
+
+  /// Remplace tout (import d'une sauvegarde).
+  void restore(Stats next) => _save(next);
+
+  /// Enregistre une grille perdue.
+  void recordLoss(GameKind kind, Duration time) {
+    final g = state.game(kind);
+    _save(
+      state.copyWith(
+        games: {
+          ...state.games,
+          kind: g.copyWith(
+            played: g.played + 1,
+            seconds: g.seconds + time.inSeconds,
+          ),
+        },
+      ),
+    );
+  }
+
+  /// Enregistre une victoire ; [progress] est l'état après la victoire.
+  /// Renvoie les identifiants des succès tout juste obtenus.
+  List<String> recordWin({
+    required GameKind kind,
+    required Difficulty difficulty,
+    required Duration time,
+    required bool perfect,
+    required Progress progress,
+  }) {
+    final now = today();
+    final g = state.game(kind);
+    final seconds = time.inSeconds;
+    final old = g.best[difficulty.name];
+    final dailyToday = GameKind.ordered
+        .where((k) => progress.isDailyDone(k, now))
+        .length;
+    var next = state.copyWith(
+      games: {
+        ...state.games,
+        kind: g.copyWith(
+          played: g.played + 1,
+          wins: g.wins + 1,
+          perfect: g.perfect + (perfect ? 1 : 0),
+          seconds: g.seconds + seconds,
+          best: {
+            ...g.best,
+            difficulty.name: old == null || seconds < old ? seconds : old,
+          },
+        ),
+      },
+      activeDays: {...state.activeDays, dayNumber(now)},
+    );
+    if (dailyToday >= GameKind.ordered.length) {
+      next = next.copyWith(fullDays: {...next.fullDays, dayNumber(now)});
+    }
+    final newly = <String>[];
+    next = next.withBadges(dateKey(now), newly: newly);
+    _save(next);
+    return newly;
+  }
+}
+
+final statsProvider = NotifierProvider<StatsController, Stats>(
+  StatsController.new,
+);
