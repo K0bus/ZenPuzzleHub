@@ -106,6 +106,11 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   Duration _last = Duration.zero;
   Size _size = Size.zero;
 
+  /// Appuis reçus pendant un versement : rejoués dans l'ordre une fois le
+  /// liquide posé, pour que l'animation ne saute jamais.
+  final List<int> _queue = [];
+  static const _maxQueued = 3;
+
   ColorSortController get _c => widget.c;
 
   @override
@@ -129,6 +134,26 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
+  bool get _busy => _pour != null && _pourT < 1;
+
+  void _onTube(int i) {
+    if (i < 0 || i >= _c.tubes.length) return;
+    if (_busy) {
+      if (_queue.length < _maxQueued) _queue.add(i);
+      return;
+    }
+    _c.tap(i);
+  }
+
+  /// Rejoue les appuis en attente, jusqu'au prochain versement.
+  void _drain() {
+    while (_queue.isNotEmpty && !_busy && !_c.isOver) {
+      final i = _queue.removeAt(0);
+      if (i < _c.tubes.length) _c.tap(i);
+    }
+    if (_c.isOver) _queue.clear();
+  }
+
   double _target(int i) =>
       _c.selected == i || (_pour != null && _pourT < 1 && _pour!.src == i)
       ? 1.0
@@ -145,7 +170,10 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         count: p.count,
         color: p.color,
       );
+      // Annuler rend la main tout de suite : rien ne reste en attente.
+      if (undo) _queue.clear();
       _pourT = _reduced ? 1 : 0;
+      if (_reduced) _pour = null;
       _pourDur = math.min(0.9, 0.34 + 0.1 * p.count);
     }
     if (_c.status == GameStatus.won && !_won) {
@@ -175,9 +203,20 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   }
 
   void _tick(Duration elapsed) {
-    final dt = math.min((elapsed - _last).inMicroseconds / 1e6, 0.05);
+    if (!mounted) return;
+    final dt = math.max(
+      0.0,
+      math.min((elapsed - _last).inMicroseconds / 1e6, 0.05),
+    );
     _last = elapsed;
     var busy = false;
+    if (_pour != null) {
+      _pourT = math.min(1, _pourT + dt / _pourDur);
+      if (_pourT >= 1) _pour = null;
+    }
+    // Les appuis en attente repartent dès que le liquide est posé.
+    _drain();
+    if (_busy) busy = true;
     final k = 1 - math.exp(-dt * 16);
     for (var i = 0; i < _lift.length; i++) {
       final target = _target(i);
@@ -186,14 +225,6 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         _lift[i] = target;
       } else {
         _lift[i] += d * k;
-        busy = true;
-      }
-    }
-    if (_pour != null) {
-      _pourT = math.min(1, _pourT + dt / _pourDur);
-      if (_pourT >= 1) {
-        _pour = null;
-      } else {
         busy = true;
       }
     }
@@ -226,7 +257,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
                 _c.tubes.length,
                 _c.capacity,
               ).tubeAt(d.localPosition);
-              if (i != null) _c.tap(i);
+              if (i != null) _onTube(i);
             },
             child: CustomPaint(
               size: _size,
