@@ -221,8 +221,10 @@ abstract final class BinaryEngine {
     Difficulty.easy => 0.5,
     Difficulty.medium => 0.42,
     Difficulty.hard => 0.34,
-    Difficulty.expert => 0.0,
+    Difficulty.expert => 0.2,
   };
+
+  static const _maxRefusals = 14;
 
   static BinaryPuzzle generateWith(
     Prng rng,
@@ -265,14 +267,19 @@ abstract final class BinaryEngine {
     final ratio = _clueRatio(difficulty) * (signs ? 0.6 : 1);
     final target = (n * n * ratio).round();
     var clues = n * n;
+    // Chaque retrait refusé coûte une recherche complète : après quelques
+    // refus la grille est déjà quasi minimale, on s'arrête (sinon le niveau
+    // Maître dépassait la demi-seconde).
+    var refused = 0;
     for (final i in rng.shuffled(List.generate(n * n, (i) => i))) {
-      if (clues <= target) break;
+      if (clues <= target || refused >= _maxRefusals) break;
       final keep = givens[i];
       givens[i] = 0;
       if (rules.countSolutions(givens) == 1) {
         clues--;
       } else {
         givens[i] = keep;
+        refused++;
       }
     }
     return BinaryPuzzle(
