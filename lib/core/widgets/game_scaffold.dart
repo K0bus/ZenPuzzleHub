@@ -8,8 +8,10 @@ import '../engine/game_controller.dart';
 import '../engine/game_session.dart';
 import '../feedback/feedback_service.dart';
 import '../progress/progress.dart';
+import '../progress/stats.dart';
 import '../theme/app_theme.dart';
 import '../tutorial/tutorial_button.dart';
+import 'badge_toast.dart';
 import 'game_overlay.dart';
 import 'pebble.dart';
 import 'zen_ui.dart';
@@ -100,6 +102,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
   WinReward _reward = const WinReward();
   bool _endVisible = false;
   Timer? _endTimer;
+  Timer? _badgeTimer;
 
   /// Pilule de galets de l'en-tête : cible des galets gagnés.
   final _pillKey = GlobalKey();
@@ -116,6 +119,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
   @override
   void dispose() {
     _endTimer?.cancel();
+    _badgeTimer?.cancel();
     widget.controller.removeListener(_onChange);
     super.dispose();
   }
@@ -140,8 +144,17 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
           if (mounted) setState(() => _endVisible = true);
         });
       }
+      if (_reward.badges.isNotEmpty) {
+        final ids = _reward.badges;
+        _badgeTimer = Timer(const Duration(milliseconds: 1400), () {
+          if (mounted) showBadgeToast(context, ids);
+        });
+      }
     } else if (c.status == GameStatus.lost) {
       Haptics.error();
+      ref
+          .read(statsProvider.notifier)
+          .recordLoss(widget.session.kind, c.elapsed);
     }
   }
 

@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/progress/challenges.dart';
 import '../../core/progress/game_kind.dart';
 import '../../core/progress/progress.dart';
+import '../../core/progress/stats.dart';
 import '../../core/seed/daily_seed.dart';
 import '../../core/seed/fr_dates.dart';
 import '../../core/widgets/game_art.dart';
 import '../../core/widgets/pebble.dart';
 import '../../core/widgets/reveal.dart';
 import '../../core/widgets/zen_ui.dart';
+import '../stats/stats_screen.dart';
 import 'challenges_screen.dart';
 import '../settings/settings_screen.dart';
 import 'game_sheet.dart';
@@ -20,6 +22,7 @@ class HubScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
+    final streak = ref.watch(statsProvider).streakAt(today()).current;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final day = today();
@@ -136,8 +139,8 @@ class HubScreen extends ConsumerWidget {
                         Expanded(
                           child: _StatCard(
                             icon: Icons.local_fire_department_outlined,
-                            value: '${progress.currentStreak}',
-                            label: progress.currentStreak > 1
+                            value: '$streak',
+                            label: streak > 1
                                 ? 'jours de série'
                                 : 'jour de série',
                           ),
@@ -195,6 +198,44 @@ class HubScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: scheme.onSurfaceVariant,
+                            size: 30,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  reveal(
+                    ZenCard(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 16, 20),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const StatsScreen(),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const _IconTile(icon: Icons.insights_outlined),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Statistiques',
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Calendrier, succès, sauvegarde',
+                                  style: muted,
+                                ),
+                              ],
+                            ),
+                          ),
                           Icon(
                             Icons.chevron_right_rounded,
                             color: scheme.onSurfaceVariant,
