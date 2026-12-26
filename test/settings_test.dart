@@ -152,12 +152,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Aucune donnée collectée'), findsOneWidget);
+    expect(find.text('Réglages'), findsOneWidget);
 
     await tester.tap(find.text('Réduire les animations'));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).reduceMotion, isTrue);
 
+    await tester.scrollUntilVisible(
+      find.text('Réinitialiser la progression'),
+      200,
+    );
+    await tester.scrollUntilVisible(find.text('Aucune donnée collectée'), -200);
     await tester.scrollUntilVisible(
       find.text('Réinitialiser la progression'),
       200,
