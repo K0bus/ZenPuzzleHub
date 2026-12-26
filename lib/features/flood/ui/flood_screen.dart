@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/storage/prefs_store.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/game_scaffold.dart';
@@ -94,7 +95,10 @@ class _FloodGameState extends State<_FloodGame> {
     ],
     board: ListenableBuilder(
       listenable: Listenable.merge([_c]),
-      builder: (context, _) => _Board(c: _c, shapes: _shapes),
+      builder: (context, _) => Consumer(
+        builder: (context, ref, _) =>
+            _Board(c: _c, shapes: _shapes || ref.watch(shapesProvider)),
+      ),
     ),
     bottom: ListenableBuilder(
       listenable: _c,

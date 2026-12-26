@@ -22,6 +22,8 @@ class PrefsStore {
     }
   }
 
+  Future<void> remove(String key) => _prefs.remove(key);
+
   Future<void> writeJson(String key, Map<String, dynamic> value) =>
       _prefs.setString(key, jsonEncode(value));
 }

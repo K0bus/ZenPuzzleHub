@@ -246,6 +246,13 @@ class ProgressController extends Notifier<Progress> {
     return json == null ? const Progress() : Progress.fromJson(json);
   }
 
+  /// Efface toute la progression (galets, XP, séries, défis, stats).
+  /// Les réglages ne sont pas touchés.
+  void reset() {
+    state = const Progress();
+    ref.read(prefsStoreProvider).remove(_key);
+  }
+
   void _save(Progress next) {
     state = next;
     ref.read(prefsStoreProvider).writeJson(_key, next.toJson());
