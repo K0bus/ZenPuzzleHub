@@ -11,6 +11,7 @@ import '../../core/widgets/pebble.dart';
 import '../../core/widgets/reveal.dart';
 import '../../core/widgets/zen_ui.dart';
 import 'challenges_screen.dart';
+import '../settings/settings_screen.dart';
 import 'game_sheet.dart';
 
 class HubScreen extends ConsumerWidget {
@@ -60,6 +61,17 @@ class HubScreen extends ConsumerWidget {
                           ),
                         ),
                         PebblePill(count: progress.pebbles),
+                        const SizedBox(width: 8),
+                        SquareButton(
+                          icon: Icons.settings_outlined,
+                          size: 48,
+                          tooltip: 'Réglages',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SettingsScreen(),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),

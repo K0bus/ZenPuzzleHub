@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../engine/colorsort_engine.dart';
@@ -47,7 +48,9 @@ class _ColorSortGameState extends ConsumerState<_ColorSortGame> {
 
   @override
   Widget build(BuildContext context) {
-    final shapes = ref.watch(colorSortShapesProvider);
+    final localShapes = ref.watch(colorSortShapesProvider);
+    // Le réglage global (Réglages) s'ajoute au bouton local, sans le toucher.
+    final shapes = localShapes || ref.watch(shapesProvider);
     return GameScaffold(
       session: widget.session,
       controller: _c,
@@ -67,7 +70,7 @@ class _ColorSortGameState extends ConsumerState<_ColorSortGame> {
         GameAction(
           icon: Icons.interests_outlined,
           label: 'Formes',
-          active: shapes,
+          active: localShapes,
           onTap: ref.read(colorSortShapesProvider.notifier).toggle,
         ),
       ],
