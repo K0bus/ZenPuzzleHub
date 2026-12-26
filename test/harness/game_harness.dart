@@ -24,8 +24,8 @@ const screenSizes = <String, Size>{
   'paysage': Size(780, 360),
 };
 
-/// Jeux couverts (le Tri de tubes a son propre jeu de tests).
-final harnessKinds = GameKind.values.where((k) => k != GameKind.colorSort);
+/// Jeux couverts : tous.
+final harnessKinds = GameKind.values;
 
 /// Fin de partie provoquée pendant l'exercice.
 enum Ending {
