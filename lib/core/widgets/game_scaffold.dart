@@ -307,6 +307,42 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
     final progress = ref.watch(progressProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Construits une seule fois, hors du ListenableBuilder : un coup ne change
+    // ni l'en-tête, ni l'aide, ni les cadres du plateau et du pavé.
+    final helpLine = widget.help == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+            child: Text(
+              widget.help!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          );
+    // Le mode s'affiche en vert au-dessus du plateau, à côté des vies.
+    final variantTag =
+        widget.session.modeLabel.isNotEmpty &&
+            widget.frame == BoardFrame.fill &&
+            widget.livesStyle == LivesStyle.dots
+        ? widget.session.modeLabel
+        : null;
+    // Le texte du plateau et du pavé suit la taille des cases, pas celle
+    // des réglages d'accessibilité : sinon il déborde de ses cases.
+    final board = MediaQuery.withNoTextScaling(child: widget.board);
+    final header = ZenHeader(
+      title: widget.session.kind.title,
+      subtitle: variantTag == null
+          ? widget.session.subtitle
+          : widget.session.shortSubtitle,
+      pebbles: progress.pebbles - _pendingGain,
+      pillKey: _pillKey,
+      action: TutorialButton(kind: widget.session.kind),
+    );
+    final bottom = widget.bottom == null
+        ? null
+        : MediaQuery.withNoTextScaling(child: widget.bottom!);
     final page = ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -347,18 +383,6 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
               onTap: _restart,
             ),
         ];
-        final helpLine = widget.help == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-                child: Text(
-                  widget.help!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              );
         final lives = c.maxLives == null
             ? null
             : switch (widget.livesStyle) {
@@ -371,16 +395,6 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                   errors: true,
                 ),
               };
-        // Le mode s'affiche en vert au-dessus du plateau, à côté des vies.
-        final variantTag =
-            widget.session.modeLabel.isNotEmpty &&
-                widget.frame == BoardFrame.fill &&
-                widget.livesStyle == LivesStyle.dots
-            ? widget.session.modeLabel
-            : null;
-        // Le texte du plateau et du pavé suit la taille des cases, pas celle
-        // des réglages d'accessibilité : sinon il déborde de ses cases.
-        final board = MediaQuery.withNoTextScaling(child: widget.board);
         return Stack(
           children: [
             Scaffold(
@@ -388,15 +402,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                 child: _MinHeight(
                   child: Column(
                     children: [
-                      ZenHeader(
-                        title: widget.session.kind.title,
-                        subtitle: variantTag == null
-                            ? widget.session.subtitle
-                            : widget.session.shortSubtitle,
-                        pebbles: progress.pebbles - _pendingGain,
-                        pillKey: _pillKey,
-                        action: TutorialButton(kind: widget.session.kind),
-                      ),
+                      header,
                       Padding(
                         padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
                         child: Column(
@@ -503,12 +509,10 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                           children: tools,
                         ),
                       ),
-                      if (widget.bottom != null)
+                      if (bottom != null)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                          child: MediaQuery.withNoTextScaling(
-                            child: widget.bottom!,
-                          ),
+                          child: bottom,
                         ),
                     ],
                   ),
