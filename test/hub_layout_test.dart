@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zen_puzzle_hub/core/progress/game_kind.dart';
 import 'package:zen_puzzle_hub/core/storage/prefs_store.dart';
 import 'package:zen_puzzle_hub/core/theme/app_theme.dart';
+import 'package:zen_puzzle_hub/core/widgets/zen_ui.dart';
 import 'package:zen_puzzle_hub/features/hub/challenges_screen.dart';
 import 'package:zen_puzzle_hub/features/hub/game_sheet.dart';
 import 'package:zen_puzzle_hub/features/hub/hub_screen.dart';
@@ -60,4 +62,29 @@ void main() {
       }
     }
   }
+
+  testWidgets('la ligne de progression ne coupe aucun texte à 320 px', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(
+          body: SizedBox(
+            width: 280,
+            child: ProgressLine(
+              label: '12 coups',
+              value: 0.5,
+              trailing: 'objectif 12',
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final text in ['12 coups', 'objectif 12']) {
+      final p = tester.renderObject<RenderParagraph>(find.text(text));
+      expect(p.didExceedMaxLines, isFalse);
+      expect(p.size.width, greaterThanOrEqualTo(p.getMaxIntrinsicWidth(100)));
+    }
+  });
 }
