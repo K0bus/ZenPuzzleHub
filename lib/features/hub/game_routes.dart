@@ -15,6 +15,7 @@ import '../lights/ui/lights_screen.dart';
 import '../mahjong/ui/mahjong_screen.dart';
 import '../nonogram/ui/nonogram_screen.dart';
 import '../numbersum/ui/numbersum_screen.dart';
+import '../parcels/ui/parcels_screen.dart';
 import '../pipes/ui/pipes_screen.dart';
 import '../slide/ui/slide_screen.dart';
 import '../snap/ui/snap_screen.dart';
@@ -37,6 +38,7 @@ Widget gameScreen(GameSession session) => switch (session.kind) {
   GameKind.hashi => HashiScreen(session: session),
   GameKind.colorSort => ColorSortScreen(session: session),
   GameKind.nonogram => NonogramScreen(session: session),
+  GameKind.parcels => ParcelsScreen(session: session),
 };
 
 /// Ouvre une partie ; à la toute première partie d'un jeu, le tutoriel

@@ -13,6 +13,7 @@ import 'package:zen_puzzle_hub/features/lights/engine/lights_engine.dart';
 import 'package:zen_puzzle_hub/features/mahjong/engine/mahjong_engine.dart';
 import 'package:zen_puzzle_hub/features/nonogram/engine/nonogram_engine.dart';
 import 'package:zen_puzzle_hub/features/numbersum/engine/numbersum_engine.dart';
+import 'package:zen_puzzle_hub/features/parcels/engine/parcels_engine.dart';
 import 'package:zen_puzzle_hub/features/pipes/engine/pipes_engine.dart';
 import 'package:zen_puzzle_hub/features/slide/engine/slide_engine.dart';
 import 'package:zen_puzzle_hub/features/snap/engine/snap_engine.dart';
@@ -184,6 +185,14 @@ final checks = <GameKind, Check>{
     return [
       if (NonogramEngine.countSolutions(p) != 1) 'solution non unique',
       if (!NonogramEngine.solveByLines(p).solved) 'non résoluble par lignes',
+    ];
+  },
+  GameKind.parcels: (s) {
+    final p = timed(() => ParcelsEngine.generate(s));
+    return [
+      if (!p.solution.every(p.fits)) 'solution invalide',
+      if (ParcelsEngine.countSolutions(p) != 1) 'solution non unique',
+      if (!ParcelsEngine.isLogical(p)) 'demande de deviner',
     ];
   },
 };

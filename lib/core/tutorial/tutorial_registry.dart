@@ -8,6 +8,7 @@ import '../../features/lights/tutorial/lights_tutorial.dart';
 import '../../features/mahjong/tutorial/mahjong_tutorial.dart';
 import '../../features/nonogram/tutorial/nonogram_tutorial.dart';
 import '../../features/numbersum/tutorial/numbersum_tutorial.dart';
+import '../../features/parcels/tutorial/parcels_tutorial.dart';
 import '../../features/pipes/tutorial/pipes_tutorial.dart';
 import '../../features/slide/tutorial/slide_tutorial.dart';
 import '../../features/snap/tutorial/snap_tutorial.dart';
@@ -35,4 +36,5 @@ GameTutorial tutorialFor(GameKind kind) => switch (kind) {
   GameKind.hashi => hashiTutorial(),
   GameKind.colorSort => colorSortTutorial(),
   GameKind.nonogram => nonogramTutorial(),
+  GameKind.parcels => parcelsTutorial(),
 };

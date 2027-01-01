@@ -25,6 +25,7 @@ ont été reconstitués à partir de l'APK d'origine (voir `recovered/`).
 | Mahjong | Associer les tuiles libres identiques | Tortue, Croix, Pyramide, Hexagone, Lettre H, Deux îles ; règle Tapis roulants |
 | Number Sum | Retirer des cases pour atteindre les sommes | — |
 | Tri de tubes | Verser les couches de liquide jusqu'à un tube par couleur | Annuler, tube en renfort, formes pour les daltoniens |
+| Parcelles | Découper le jardin en rectangles, chacun de la surface de son nombre | — |
 
 Autour des jeux : niveaux par jeu, partie libre en 4 difficultés, défi du jour
 (même grille pour tous, tirée d'une graine datée), série de jours, galets
@@ -45,7 +46,7 @@ lib/
 
 - Chaque générateur est déterministe à partir d'une graine (`Prng`, mulberry32)
   et tourne hors du fil d'affichage (`compute`).
-- Sudoku, Rois et Number Sum garantissent une solution unique ; Flèches, Tuyaux
+- Sudoku, Rois, Number Sum et Parcelles garantissent une solution unique ; Flèches, Tuyaux
   et Mahjong sont construits à rebours pour être toujours solubles. Avec les
   tapis roulants, si le plateau se fige, les tuiles sont redistribuées
   gratuitement.

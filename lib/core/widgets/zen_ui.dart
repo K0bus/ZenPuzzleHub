@@ -277,11 +277,11 @@ class ProgressLine extends StatelessWidget {
       children: [
         Flexible(
           flex: 3,
-          child: Text(
-            label,
-            style: muted,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          // Un libellé long rétrécit plutôt que d'être coupé.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(label, style: muted, maxLines: 1),
           ),
         ),
         const SizedBox(width: 16),
