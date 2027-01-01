@@ -14,7 +14,8 @@ const pipesTurnSeconds = 0.18;
 class PipesEffects {
   PipesEffects(this.clock, PipesController c)
     : checkpoints = c.puzzle.checkpoints.toSet(),
-      turnAt = List.filled(c.size * c.size, null);
+      turnAt = List.filled(c.size * c.size, null),
+      turnBack = List.filled(c.size * c.size, false);
 
   final EffectsClock clock;
 
@@ -23,6 +24,9 @@ class PipesEffects {
 
   /// Date du dernier quart de tour de chaque tuile.
   final List<double?> turnAt;
+
+  /// Vrai si ce quart de tour était une annulation (sens antihoraire).
+  final List<bool> turnBack;
 
   /// Rang de chaque tuile du chemin gagnant (source = 0), une fois la vague
   /// lancée ; `null` avant.
