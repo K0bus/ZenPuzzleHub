@@ -187,6 +187,14 @@ class _OneFingerPan extends PanGestureRecognizer {
     super.addAllowedPointer(event);
   }
 
+  /// Geste repris par le système : sans cela, il finirait comme un tracé
+  /// voulu et poserait la parcelle.
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerCancelEvent) onCancel?.call();
+    super.handleEvent(event);
+  }
+
   @override
   void didStopTrackingLastPointer(int pointer) {
     _busy = false;

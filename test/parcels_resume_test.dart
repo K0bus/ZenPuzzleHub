@@ -161,6 +161,27 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('un glissé interrompu par le système ne pose rien', (
+    tester,
+  ) async {
+    final c = await openGame(tester, session) as ParcelsController;
+    draw(c, p.solution.first);
+    final before = stateOf(c);
+    final box = tester.getRect(find.byType(CustomPaint).last);
+    final cs = box.width / n;
+    final g = await tester.startGesture(box.topLeft + Offset(cs / 2, cs / 2));
+    await g.moveBy(Offset(cs, cs));
+    await tester.pump();
+    await g.moveBy(Offset(cs, cs));
+    await tester.pump();
+    expect(c.draft, isNotNull);
+    await g.cancel();
+    await tester.pump();
+    expect(c.draft, isNull);
+    expect(stateOf(c), before);
+    await close(tester);
+  });
+
   testWidgets('horloge éteinte au repos, allumée sous l’indice', (
     tester,
   ) async {

@@ -31,6 +31,19 @@ void main() {
     ..endStroke()
     ..toggleMode();
 
+  test('une case touchée pendant un trait ne fait pas perdre le trait', () {
+    final c = NonogramController(p)
+      ..beginStroke(NonoMark.filled, full[0])
+      ..tap(full[1])
+      ..endStroke();
+    // Une marque hors de l'historique ferait refuser la sauvegarde.
+    expect(NonogramController(p).resume(stored(c)), isTrue);
+    c
+      ..undo()
+      ..undo();
+    expect(c.marks.every((m) => m == NonoMark.none), isTrue);
+  });
+
   test('reprise, annulation puis victoire', () {
     final a = played();
     final b = NonogramController(p);

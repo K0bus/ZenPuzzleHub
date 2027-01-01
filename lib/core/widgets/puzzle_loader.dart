@@ -55,9 +55,11 @@ class _PuzzleLoaderState<T> extends State<PuzzleLoader<T>> {
                   onTap: () => Navigator.of(context).maybePop(),
                 ),
                 const SizedBox(width: 18),
-                Text(
-                  widget.session.kind.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                Expanded(
+                  child: OneLine(
+                    widget.session.kind.title,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                 ),
               ],
             ),
