@@ -186,6 +186,9 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
   }
 
   void _restart() {
+    // Grille gagnée, carte de victoire pas encore affichée : la rejouer
+    // verserait ses récompenses une seconde fois.
+    if (widget.controller.status == GameStatus.won) return;
     _restarted = true;
     ref.read(savedGamesProvider.notifier).discard(widget.session);
     replaceGame(context, widget.session.withSave(null));

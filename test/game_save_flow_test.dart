@@ -33,7 +33,7 @@ void main() {
           as SlideController;
 
   Future<void> start(WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({'tutorial.seen.slide': true});
+    SharedPreferences.setMockInitialValues({'tutorial.slide': '{"seen":true}'});
     container = ProviderContainer(
       overrides: [
         prefsStoreProvider.overrideWithValue(await PrefsStore.open()),
@@ -168,5 +168,89 @@ void main() {
     expect(saves(), isEmpty);
     lifecycle(tester, back);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('un écran posé par-dessus arrête le chrono, son retrait le '
+      'relance, pas après la victoire', (tester) async {
+    Future<Duration> spent(SlideController c) async {
+      final at = c.elapsed;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      return c.elapsed - at;
+    }
+
+    await start(tester);
+    final c = await open(tester, _session);
+    expect(await spent(c), greaterThan(Duration.zero));
+    await tester.tap(find.byIcon(Icons.help_outline_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(await spent(c), Duration.zero);
+    // Retour au premier plan pendant le tutoriel : toujours arrêté.
+    lifecycle(tester, leave);
+    lifecycle(tester, back);
+    await tester.pump();
+    expect(await spent(c), Duration.zero);
+    nav.currentState!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(await spent(c), greaterThan(Duration.zero));
+
+    for (var i = 0; i < 300 && !c.isOver; i++) {
+      c.move(c.computeHint().cells.first);
+    }
+    await tester.pumpAndSettle();
+    lifecycle(tester, leave);
+    lifecycle(tester, back);
+    await tester.pump();
+    expect(await spent(c), Duration.zero);
+  });
+
+  testWidgets('un défi commencé reprend, et « Défi suivant » enchaîne sans '
+      'rien laisser', (tester) async {
+    await start(tester);
+    final date = DateTime(2027, 1, 1);
+    final daily = GameSession.daily(GameKind.slide, date);
+    final hub = tester.element(find.text('hub'));
+    openGame(hub, daily);
+    await tester.pumpAndSettle();
+    play(game(tester));
+    await tester.pumpAndSettle();
+    await quit(tester);
+    openGame(hub, daily);
+    await tester.pumpAndSettle();
+    final c = game(tester);
+    expect(c.resumed, isTrue);
+    for (var i = 0; i < 2000 && !c.isOver; i++) {
+      c.move(c.computeHint().cells.first);
+    }
+    expect(c.isOver, isTrue);
+    expect(saves(), isEmpty);
+    final p = container.read(progressProvider);
+    expect(p.isDailyDone(GameKind.slide, date), isTrue);
+    // La carte de victoire attend la fin de la célébration.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Défi suivant'), findsOneWidget);
+    await tester.tap(find.text('Accueil'));
+    await tester.pumpAndSettle();
+    expect(saves(), isEmpty);
+  });
+
+  testWidgets('pendant la célébration, « Recommencer » ne rejoue pas la '
+      'grille gagnée', (tester) async {
+    await start(tester);
+    final c = await open(tester, _session);
+    for (var i = 0; i < 300 && !c.isOver; i++) {
+      c.move(c.computeHint().cells.first);
+    }
+    expect(c.isOver, isTrue);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(Icons.refresh_rounded));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(game(tester), same(c));
+    expect(find.text('Nouvelle grille'), findsOneWidget);
   });
 }
