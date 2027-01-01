@@ -7,7 +7,7 @@ class MahjongController extends GameController {
   MahjongController(this.puzzle, int seed)
     : faces = [for (final t in puzzle.tiles) t.face],
       present = List.filled(puzzle.tiles.length, true),
-      _rng = Prng(seed ^ 0x5bd1e995) {
+      _seed = seed ^ 0x5bd1e995 {
     _checkMoves();
   }
 
@@ -16,9 +16,19 @@ class MahjongController extends GameController {
   /// Faces courantes (le mélange les redistribue).
   final List<int> faces;
   final List<bool> present;
-  final Prng _rng;
+  final int _seed;
+
+  /// Nombre de redistributions. Chacune a son propre tirage, déduit de la
+  /// graine et de ce rang : il suffit de le sauver pour reprendre à
+  /// l'identique.
+  int _deals = 0;
   int? selected;
   bool noMoves = false;
+
+  /// Vrai quand moins de deux tuiles sont libres (les dernières sont
+  /// empilées) : aucun mélange n'y changerait rien, alors toutes les tuiles
+  /// restantes deviennent libres. La partie peut ainsi toujours se finir.
+  bool released = false;
 
   /// Compte les glissements des tapis (pour l'animation).
   int beltMoves = 0;
@@ -37,10 +47,54 @@ class MahjongController extends GameController {
       for (final t in b.tiles) t: b.toRight,
   };
 
-  List<TileSlot> get slots => [for (final t in puzzle.tiles) t.slot];
+  late final List<TileSlot> slots = [for (final t in puzzle.tiles) t.slot];
   int get left => present.where((p) => p).length;
 
-  bool isFree(int i) => MahjongEngine.isFree(slots, present, i);
+  bool isFree(int i) => released || MahjongEngine.isFree(slots, present, i);
+
+  @override
+  int get fingerprint => gridHash([
+    for (final t in puzzle.tiles) ...[t.slot.x, t.slot.y, t.slot.z, t.face],
+    for (final b in puzzle.belts) ...[b.toRight ? 1 : 0, ...b.tiles],
+  ]);
+
+  @override
+  Map<String, dynamic> saveState() => {
+    // Les tapis et les mélanges déplacent les faces : on les garde telles
+    // quelles, avec les tuiles encore en jeu.
+    'faces': List.of(faces),
+    'present': [for (final p in present) p ? 1 : 0],
+    'deals': _deals,
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final savedFaces = List<int>.from(json['faces'] as List);
+    final savedPresent = [
+      for (final p in List<int>.from(json['present'] as List)) p == 1,
+    ];
+    final deals = json['deals'] as int;
+    final n = faces.length;
+    if (savedFaces.length != n || savedPresent.length != n || deals < 0) {
+      throw const FormatException('mahjong : taille');
+    }
+    // Les faces ne font que changer de place.
+    final a = List.of(savedFaces)..sort();
+    final b = [for (final t in puzzle.tiles) t.face]..sort();
+    final alone = <int>{};
+    for (var i = 0; i < n; i++) {
+      if (a[i] != b[i]) throw const FormatException('mahjong : faces');
+      if (!savedPresent[i]) continue;
+      if (!alone.remove(savedFaces[i])) alone.add(savedFaces[i]);
+    }
+    if (alone.isNotEmpty || !savedPresent.contains(true)) {
+      throw const FormatException('mahjong : paires');
+    }
+    faces.setAll(0, savedFaces);
+    present.setAll(0, savedPresent);
+    _deals = deals;
+    _checkMoves();
+  }
 
   void tap(int i) {
     if (isOver || !present[i]) return;
@@ -68,10 +122,11 @@ class MahjongController extends GameController {
       selected = null;
       hint = null;
       message = null;
-      Haptics.success();
       if (left == 0) {
+        // La fin de partie a sa propre vibration (GameScaffold).
         win();
       } else {
+        Haptics.success();
         _moveBelts();
         _checkMoves();
         if (noMoves && puzzle.belts.isNotEmpty) {
@@ -104,6 +159,13 @@ class MahjongController extends GameController {
   }
 
   void _checkMoves() {
+    released = MahjongEngine.freeTiles(slots, present).length < 2;
+    if (released) {
+      say(
+        'Ces tuiles se bloquent entre elles : elles sont toutes libérées. '
+        'Touche deux fois une pile.',
+      );
+    }
     noMoves = _freePair() == null;
     if (noMoves) {
       say('Plus aucune paire libre. Mélange les tuiles restantes.');
@@ -134,9 +196,19 @@ class MahjongController extends GameController {
   }
 
   /// Redistribue les faces restantes de façon à garder une solution.
-  /// Coûte une vie.
+  /// Coûte une vie, sauf si mélanger ne changerait rien.
   void shuffle() {
     if (isOver) return;
+    final faceLeft = {
+      for (var i = 0; i < present.length; i++)
+        if (present[i]) faces[i],
+    };
+    if (faceLeft.length < 2) {
+      Haptics.tick();
+      say('Les tuiles restantes sont toutes identiques : rien à mélanger.');
+      notifyListeners();
+      return;
+    }
     loseLife();
     if (isOver) {
       notifyListeners();
@@ -156,15 +228,19 @@ class MahjongController extends GameController {
     final pairFaces = [
       for (var k = 0; k < remainingFaces.length; k += 2) remainingFaces[k],
     ];
-    _rng.shuffle(pairFaces);
+    final rng = Prng(mixSeed(_seed + _deals++));
+    rng.shuffle(pairFaces);
     final sub = [for (final i in remaining) slots[i]];
-    final assigned = MahjongEngine.assignSolvable(sub, pairFaces, _rng);
-    if (assigned != null) {
-      for (var k = 0; k < remaining.length; k++) {
-        faces[remaining[k]] = assigned[k];
-      }
+    // Si aucune répartition ne suit les règles (pile isolée), on en prend une
+    // qui compte sur la libération des dernières tuiles : il y en a toujours.
+    final assigned =
+        MahjongEngine.assignSolvable(sub, pairFaces, rng) ??
+        MahjongEngine.assignSolvable(sub, pairFaces, rng, release: true)!;
+    for (var k = 0; k < remaining.length; k++) {
+      faces[remaining[k]] = assigned[k];
     }
     selected = null;
+    hint = null;
     message = null;
     shuffleSeq++;
     _checkMoves();
@@ -177,6 +253,13 @@ class MahjongController extends GameController {
       return const Hint(
         'Plus de paires possibles : mélanger les tuiles coûte '
         'une vie.',
+      );
+    }
+    if (released) {
+      return Hint(
+        'Les tuiles restantes sont toutes libres, même recouvertes : retire '
+        'cette paire.',
+        pair,
       );
     }
     final high = pair.any((i) => puzzle.tiles[i].slot.z > 0);

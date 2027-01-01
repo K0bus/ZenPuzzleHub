@@ -41,7 +41,7 @@ class _MahjongGameState extends State<_MahjongGame>
   late final MahjongController _c = MahjongController(
     widget.puzzle,
     widget.session.seed,
-  );
+  )..resume(widget.session.saved);
   late final EffectsClock _clock = EffectsClock(this)
     ..continuous = () => _c.hint != null || _fx.liftBusy;
   late final MahjongEffects _fx = MahjongEffects(_clock, _c);
@@ -82,7 +82,8 @@ class _MahjongGameState extends State<_MahjongGame>
     _clock.enabled = !MediaQuery.disableAnimationsOf(context);
     if (!_introPlayed) {
       _introPlayed = true;
-      _fx.intro();
+      // Une partie reprise s'affiche telle quelle, sans rejouer la donne.
+      if (!_c.resumed) _fx.intro();
     }
     _clock.wake();
   }
@@ -168,12 +169,17 @@ class _Board extends StatelessWidget {
       final geo = _Geometry(slots, box.biggest);
       return GestureDetector(
         onTapUp: (d) {
+          int? top;
           for (final i in fx.order.reversed) {
             if (c.present[i] && geo.rect(slots[i]).contains(d.localPosition)) {
+              top ??= i;
+              // Tuiles libérées : un second appui atteint celle du dessous.
+              if (c.released && c.selected == i) continue;
               c.tap(i);
               return;
             }
           }
+          if (top != null) c.tap(top);
         },
         child: RepaintBoundary(
           child: CustomPaint(
@@ -221,7 +227,7 @@ class _MahjongPainter extends CustomPainter {
         );
         warm = 1 - et;
       }
-      var faceColor = MahjongEngine.isFree(slots, c.present, i)
+      var faceColor = c.isFree(i)
           ? const Color(0xFFFBF7EE)
           : const Color(0xFFD9D3C4);
       if (hinted.contains(i)) {
