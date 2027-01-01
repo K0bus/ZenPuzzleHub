@@ -1,13 +1,16 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/feedback/feedback_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
+import '../../../core/widgets/number_labels.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/hashi_engine.dart';
@@ -88,7 +91,7 @@ class _Board extends StatefulWidget {
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   late final EffectsClock _clock = EffectsClock(this);
   late final HashiEffects _fx;
-  final _labels = _Labels();
+  final _labels = NumberLabels();
 
   int? _selected;
   int? _dragFrom;
@@ -167,14 +170,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     if (c.isOver) return;
     final i = _islandAt(p);
     if (i != null) {
-      final sel = _selected;
-      if (sel == null || sel == i) {
-        Haptics.tap();
-        setState(() => _selected = sel == i ? null : i);
-      } else if (!c.cycleBetween(sel, i)) {
-        Haptics.tap();
-        setState(() => _selected = i);
-      }
+      _tapIsland(i);
       return;
     }
     final e = _edgeAt(p);
@@ -184,6 +180,19 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
       return;
     }
     setState(() => _selected = null);
+  }
+
+  /// Choisit l'île [i], ou la relie à l'île déjà choisie.
+  void _tapIsland(int i) {
+    if (c.isOver) return;
+    final sel = _selected;
+    if (sel == null || sel == i) {
+      Haptics.tap();
+      setState(() => _selected = sel == i ? null : i);
+    } else if (!c.cycleBetween(sel, i)) {
+      Haptics.tap();
+      setState(() => _selected = i);
+    }
   }
 
   void _panStart(Offset p) {
@@ -231,6 +240,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         builder: (context, box) {
           _cell = box.maxWidth / p.width;
           return GestureDetector(
+            // Chaque île a sa propre action (semanticsBuilder du peintre).
+            excludeFromSemantics: true,
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _tap(d.localPosition),
             // Le glisser part de l'île touchée, pas d'après le seuil (plus
@@ -241,18 +252,24 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
             onPanEnd: (_) => _panEnd(),
             onPanCancel: _panEnd,
             child: RepaintBoundary(
-              child: CustomPaint(
-                size: Size(box.maxWidth, box.maxWidth * p.height / p.width),
-                painter: _HashiPainter(
-                  c: c,
-                  clock: _clock,
-                  fx: _fx,
-                  selected: _selected,
-                  dragFrom: _dragFrom,
-                  dragPos: _dragPos,
-                  scheme: scheme,
-                  labels: _labels,
-                  repaint: Listenable.merge([c, _clock]),
+              // Un nouveau peintre à chaque coup, pour que les libellés
+              // d'accessibilité suivent l'état.
+              child: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) => CustomPaint(
+                  size: Size(box.maxWidth, box.maxWidth * p.height / p.width),
+                  painter: _HashiPainter(
+                    c: c,
+                    clock: _clock,
+                    fx: _fx,
+                    selected: _selected,
+                    dragFrom: _dragFrom,
+                    dragPos: _dragPos,
+                    scheme: scheme,
+                    labels: _labels,
+                    onIsland: _tapIsland,
+                    repaint: Listenable.merge([c, _clock]),
+                  ),
                 ),
               ),
             ),
@@ -260,37 +277,6 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         },
       ),
     );
-  }
-}
-
-/// Cache des `TextPainter` des nombres : un par (texte, taille, couleur), donc
-/// renouvelé de lui-même quand le thème ou la taille change.
-class _Labels {
-  final Map<(String, double, int), TextPainter> _cache = {};
-
-  TextPainter get(String s, double size, Color color) {
-    final key = (s, size, color.toARGB32());
-    final hit = _cache[key];
-    if (hit != null) return hit;
-    if (_cache.length > 200) dispose();
-    return _cache[key] = TextPainter(
-      text: TextSpan(
-        text: s,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-  }
-
-  void dispose() {
-    for (final tp in _cache.values) {
-      tp.dispose();
-    }
-    _cache.clear();
   }
 }
 
@@ -305,7 +291,9 @@ class _HashiPainter extends CustomPainter {
     required this.dragPos,
     required this.scheme,
     required this.labels,
-  }) : super(repaint: repaint);
+    required this.onIsland,
+  }) : _spoken = [...c.counts, selected, c.hint],
+       super(repaint: repaint);
 
   final HashiController c;
   final EffectsClock clock;
@@ -314,7 +302,14 @@ class _HashiPainter extends CustomPainter {
   final int? dragFrom;
   final Offset? dragPos;
   final ColorScheme scheme;
-  final _Labels labels;
+  final NumberLabels labels;
+
+  /// Appui sur une île, le même que celui du doigt.
+  final ValueChanged<int> onIsland;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<Object?> _spoken;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -468,6 +463,48 @@ class _HashiPainter extends CustomPainter {
       tp.paint(canvas, o - Offset(tp.width / 2, tp.height / 2));
     }
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final p = c.puzzle;
+    final cs = size.width / p.width;
+    final degrees = c.degrees;
+    final hinted = c.hint?.cells ?? const <int>[];
+    return [
+      for (final (i, isl) in p.islands.indexed)
+        boardNode(
+          Rect.fromLTWH(isl.x * cs, isl.y * cs, cs, cs),
+          cellLabel(isl.y * p.width + isl.x, p.width, [
+            'île de ${isl.n}',
+            if (degrees[i] == isl.n) 'comblée',
+            if (degrees[i] > isl.n) 'trop de ponts',
+            for (final e in p.incident[i]) _bridgeLabel(i, e),
+            if (hinted.contains(i)) 'indice',
+          ]),
+          selected: selected == i,
+          onTap: () => onIsland(i),
+        ),
+    ];
+  };
+
+  /// Voisine de l'île [i] par l'arête [e] : « à droite 1 pont ».
+  String _bridgeLabel(int i, int e) {
+    final ed = c.puzzle.edges[e];
+    final from = c.puzzle.islands[i];
+    final to = c.puzzle.islands[ed.a == i ? ed.b : ed.a];
+    final where = ed.horizontal
+        ? (to.x > from.x ? 'à droite' : 'à gauche')
+        : (to.y > from.y ? 'en bas' : 'en haut');
+    return switch (c.counts[e]) {
+      0 => '$where aucun pont',
+      1 => '$where 1 pont',
+      final n => '$where $n ponts',
+    };
+  }
+
+  @override
+  bool shouldRebuildSemantics(_HashiPainter old) =>
+      old.c != c || !listEquals(old._spoken, _spoken);
 
   @override
   bool shouldRepaint(_HashiPainter old) =>

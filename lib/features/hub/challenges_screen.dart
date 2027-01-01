@@ -68,10 +68,16 @@ class _ChallengesScreenState extends ConsumerState<ChallengesScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 12,
                 children: [
-                  Text('$done / ${list.length} terminés', style: muted),
-                  const Spacer(),
-                  Text(_renewal(day), style: muted),
+                  Flexible(
+                    child: OneLine(
+                      '$done / ${list.length} terminés',
+                      style: muted,
+                    ),
+                  ),
+                  Flexible(child: OneLine(_renewal(day), style: muted)),
                 ],
               ),
             ),

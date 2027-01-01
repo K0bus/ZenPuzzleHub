@@ -48,6 +48,23 @@ List<Offset> _layout(int k) {
   return out;
 }
 
+/// Nom de la face [face], pour les lecteurs d'écran.
+String tileFaceName(int face) {
+  String count(int k, String suit) => '$k $suit${k > 1 ? 's' : ''}';
+  return switch (face) {
+    < 9 => count(face + 1, 'cercle'),
+    < 18 => count(face - 8, 'bambou'),
+    < 27 => count(face - 17, 'caractère'),
+    27 => 'vent du nord',
+    28 => 'vent d’est',
+    29 => 'vent du sud',
+    30 => 'vent d’ouest',
+    31 => 'dragon rouge',
+    32 => 'dragon vert',
+    _ => 'dragon blanc',
+  };
+}
+
 /// Dessine la face d'une tuile dans [rect].
 void paintTileFace(Canvas canvas, Rect rect, int face) {
   final inner = rect.deflate(rect.width * 0.12);

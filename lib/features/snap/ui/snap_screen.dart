@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/engine/game_controller.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
@@ -165,6 +167,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         }
 
         return GestureDetector(
+          // Chaque case a sa propre action (semanticsBuilder du peintre).
+          excludeFromSemantics: true,
           // Le trait part de la case touchée, pas d'après le seuil.
           dragStartBehavior: DragStartBehavior.down,
           onPanStart: (d) {
@@ -194,15 +198,20 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
             c.end();
           },
           child: RepaintBoundary(
-            child: CustomPaint(
-              size: Size.square(box.maxWidth),
-              painter: _SnapPainter(
-                c,
-                _anim,
-                _clock,
-                _fx,
-                _labels,
-                Theme.of(context).colorScheme,
+            // Un nouveau peintre à chaque pas, pour que les libellés
+            // d'accessibilité suivent l'état.
+            child: ListenableBuilder(
+              listenable: c,
+              builder: (context, _) => CustomPaint(
+                size: Size.square(box.maxWidth),
+                painter: _SnapPainter(
+                  c,
+                  _anim,
+                  _clock,
+                  _fx,
+                  _labels,
+                  Theme.of(context).colorScheme,
+                ),
               ),
             ),
           ),
@@ -253,7 +262,8 @@ class _NumberLabels {
 
 class _SnapPainter extends CustomPainter {
   _SnapPainter(this.c, this.anim, this.clock, this.fx, this.labels, this.scheme)
-    : super(repaint: Listenable.merge([c, anim, clock]));
+    : _spoken = [...c.trail, c.hint],
+      super(repaint: Listenable.merge([c, anim, clock]));
 
   final SnapController c;
   final SnapTrailAnim anim;
@@ -261,6 +271,10 @@ class _SnapPainter extends CustomPainter {
   final SnapEffects fx;
   final _NumberLabels labels;
   final ColorScheme scheme;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<Object?> _spoken;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -337,6 +351,36 @@ class _SnapPainter extends CustomPainter {
       tp.paint(canvas, o - Offset(tp.width / 2, tp.height / 2));
     }
   }
+
+  /// Au lieu de tracer, on touche les cases une à une : la voisine prolonge le
+  /// trait, une case du trait le raccourcit.
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / n;
+    final hinted = c.hint?.cells ?? const <int>[];
+    return [
+      for (var i = 0; i < n * n; i++)
+        boardNode(
+          Rect.fromLTWH(i % n * cs, i ~/ n * cs, cs, cs),
+          cellLabel(i, n, [
+            if (c.puzzle.numbers[i] case final number?) 'numéro $number',
+            if (c.trail.isNotEmpty && c.trail.last == i)
+              'bout du trait'
+            else if (c.trail.contains(i))
+              'dans le trait'
+            else
+              'vide',
+            if (hinted.contains(i)) 'indice',
+          ]),
+          onTap: c.canTouch(i) ? () => c.touch(i) : null,
+        ),
+    ];
+  };
+
+  @override
+  bool shouldRebuildSemantics(_SnapPainter old) =>
+      old.c != c || !listEquals(old._spoken, _spoken);
 
   @override
   bool shouldRepaint(_SnapPainter old) =>

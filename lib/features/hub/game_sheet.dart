@@ -86,151 +86,172 @@ class _GameSheetState extends ConsumerState<GameSheet> {
     ].reduce((a, b) => a > b ? a : b);
     final locked = need > level;
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                GameArt(kind: kind, size: 76),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Text(kind.title, style: theme.textTheme.headlineMedium),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
+                      GameArt(kind: kind, size: 76),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            OneLine(
+                              kind.title,
+                              style: theme.textTheme.headlineMedium,
                             ),
-                            decoration: BoxDecoration(
-                              color: scheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(10),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    'Niv. $level',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Flexible(
+                                  child: OneLine(
+                                    '${stats.wins} '
+                                    '${stats.wins > 1 ? 'résolues' : 'résolue'}',
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: Text(
-                              'Niv. $level',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            '${stats.wins} '
-                            '${stats.wins > 1 ? 'résolues' : 'résolue'}',
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Text(
-              kind.rules,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: scheme.onSurfaceVariant,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => showTutorial(context, kind),
-                icon: const Icon(Icons.help_outline_rounded),
-                label: const Text('Comment jouer ?'),
-              ),
-            ),
-            if (kind.hasVariants) ...[
-              const SizedBox(height: 28),
-              Text('Mode', style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 212,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  itemCount: kind.variants.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 14),
-                  itemBuilder: (context, i) {
-                    final v = kind.variants[i];
-                    return _ModeCard(
-                      kind: kind,
-                      variant: v,
-                      selected: v.id == _variant,
-                      locked: v.unlockLevel > level,
-                      onTap: () => setState(() => _variant = v.id),
-                    );
-                  },
-                ),
-              ),
-            ],
-            if (kind.twists.isNotEmpty) ...[
-              const SizedBox(height: 28),
-              Text('Règle', style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  for (final t in kind.twists) ...[
-                    if (t != kind.twists.first) const SizedBox(width: 12),
-                    Expanded(
-                      child: _TwistCard(
-                        twist: t,
-                        selected: t.id == _twist,
-                        locked: t.unlockLevel > level,
-                        onTap: () => setState(() => _twist = t.id),
+                  const SizedBox(height: 16),
+                  Text(
+                    kind.rules,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => showTutorial(context, kind),
+                      icon: const Icon(Icons.help_outline_rounded),
+                      label: const Text('Comment jouer ?'),
+                    ),
+                  ),
+                  if (kind.hasVariants) ...[
+                    const SizedBox(height: 20),
+                    Text('Mode', style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 186,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        itemCount: kind.variants.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 14),
+                        itemBuilder: (context, i) {
+                          final v = kind.variants[i];
+                          return _ModeCard(
+                            kind: kind,
+                            variant: v,
+                            selected: v.id == _variant,
+                            locked: v.unlockLevel > level,
+                            onTap: () => setState(() => _variant = v.id),
+                          );
+                        },
                       ),
                     ),
                   ],
+                  if (kind.twists.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    Text('Règle', style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (final t in kind.twists) ...[
+                          if (t != kind.twists.first) const SizedBox(width: 12),
+                          Expanded(
+                            child: _TwistCard(
+                              twist: t,
+                              selected: t.id == _twist,
+                              locked: t.unlockLevel > level,
+                              onTap: () => setState(() => _twist = t.id),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Text('Difficulté', style: theme.textTheme.headlineSmall),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final d in Difficulty.values) ...[
+                        if (d.index > 0) const SizedBox(width: 10),
+                        Expanded(
+                          child: _DifficultyTile(
+                            difficulty: d,
+                            selected: d == _difficulty,
+                            onTap: () => setState(() => _difficulty = d),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
-            ],
-            const SizedBox(height: 28),
-            Text('Difficulté', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 14),
-            Row(
+            ),
+          ),
+          // Toujours visible, même quand la fiche défile.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final d in Difficulty.values) ...[
-                  if (d.index > 0) const SizedBox(width: 10),
-                  Expanded(
-                    child: _DifficultyTile(
-                      difficulty: d,
-                      selected: d == _difficulty,
-                      onTap: () => setState(() => _difficulty = d),
-                    ),
+                PrimaryButton(
+                  label: locked ? 'Débloqué au niv. $need' : 'Jouer',
+                  icon: locked
+                      ? Icons.lock_outline_rounded
+                      : Icons.play_arrow_rounded,
+                  onTap: locked ? null : _play,
+                ),
+                if (saved != null) ...[
+                  const SizedBox(height: 10),
+                  SecondaryButton(
+                    label:
+                        'Reprendre · ${saved.session.shortSubtitle} · '
+                        '${clockTime(saved.elapsed.inSeconds)}',
+                    onTap: () => _resume(saved),
                   ),
                 ],
               ],
             ),
-            const SizedBox(height: 28),
-            PrimaryButton(
-              label: locked ? 'Débloqué au niv. $need' : 'Jouer',
-              icon: locked
-                  ? Icons.lock_outline_rounded
-                  : Icons.play_arrow_rounded,
-              onTap: locked ? null : _play,
-            ),
-            if (saved != null) ...[
-              const SizedBox(height: 10),
-              SecondaryButton(
-                label:
-                    'Reprendre · ${saved.session.shortSubtitle} · '
-                    '${clockTime(saved.elapsed.inSeconds)}',
-                onTap: () => _resume(saved),
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -401,7 +422,7 @@ class _DifficultyTile extends StatelessWidget {
     return ZenCard(
       onTap: onTap,
       radius: 22,
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
       color: selected ? scheme.primaryContainer : scheme.surfaceContainerHigh,
       borderColor: selected ? scheme.primary : scheme.outlineVariant,
       child: Column(
@@ -433,18 +454,21 @@ class _DifficultyTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '+${difficulty.reward}',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '+${difficulty.reward}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 5),
-              const Pebble(size: 15),
-            ],
+                const SizedBox(width: 5),
+                const Pebble(size: 15),
+              ],
+            ),
           ),
         ],
       ),

@@ -8,6 +8,7 @@ import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
+import '../../../core/widgets/number_labels.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/tents_engine.dart';
@@ -84,7 +85,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   late final EffectsClock _clock = EffectsClock(this)
     ..continuous = () => widget.c.hint != null;
   late final TentsEffects _fx;
-  final _labels = _Labels();
+  final _labels = NumberLabels();
 
   @override
   void initState() {
@@ -167,38 +168,6 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Cache des `TextPainter` des nombres : un par (texte, taille, couleur).
-class _Labels {
-  final Map<String, TextPainter> _cache = {};
-
-  TextPainter get(String s, double size, Color color) {
-    final key = '$s|${(size * 10).round()}|${color.toARGB32()}';
-    final hit = _cache[key];
-    if (hit != null) return hit;
-    if (_cache.length > 200) _clear();
-    return _cache[key] = TextPainter(
-      text: TextSpan(
-        text: s,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-  }
-
-  void _clear() {
-    for (final tp in _cache.values) {
-      tp.dispose();
-    }
-    _cache.clear();
-  }
-
-  void dispose() => _clear();
-}
-
 class _TentsPainter extends CustomPainter {
   _TentsPainter(this.c, this.scheme, this.fx, this.labels)
     : super(repaint: Listenable.merge([c, fx.clock]));
@@ -206,7 +175,7 @@ class _TentsPainter extends CustomPainter {
   final TentsController c;
   final ColorScheme scheme;
   final TentsEffects fx;
-  final _Labels labels;
+  final NumberLabels labels;
 
   final Paint _fill = Paint();
   final Paint _ring = Paint()..style = PaintingStyle.stroke;

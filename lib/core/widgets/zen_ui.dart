@@ -47,6 +47,22 @@ class ZenCard extends StatelessWidget {
   }
 }
 
+/// Texte sur une seule ligne, qui rétrécit plutôt que d'être coupé ou de
+/// passer à la ligne (écran étroit, texte agrandi).
+class OneLine extends StatelessWidget {
+  const OneLine(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Text(text, style: style, maxLines: 1),
+  );
+}
+
 /// Bouton carré arrondi (retour, outils de jeu).
 class SquareButton extends StatelessWidget {
   const SquareButton({
@@ -106,6 +122,7 @@ class ToolButton extends StatelessWidget {
     required this.onTap,
     this.badge,
     this.active = false,
+    this.size = 56,
   });
 
   final IconData icon;
@@ -113,6 +130,18 @@ class ToolButton extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? badge;
   final bool active;
+  final double size;
+
+  /// Le même outil, à une autre taille.
+  ToolButton sized(double size) => ToolButton(
+    key: key,
+    icon: icon,
+    label: label,
+    onTap: onTap,
+    badge: badge,
+    active: active,
+    size: size,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +155,7 @@ class ToolButton extends StatelessWidget {
             SquareButton(
               icon: icon,
               onTap: onTap,
+              size: size,
               active: active,
               tooltip: label,
             ),
@@ -133,14 +163,12 @@ class ToolButton extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        // Libellé plafonné : la rangée d'outils reste sur une ligne ou deux.
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 104),
+        // Le libellé rétrécit avec la place laissée à l'outil.
+        FittedBox(
+          fit: BoxFit.scaleDown,
           child: Text(
             label,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
             textScaler: MediaQuery.textScalerOf(context)
                 .clamp(maxScaleFactor: 1.2),
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -275,15 +303,7 @@ class ProgressLine extends StatelessWidget {
     );
     return Row(
       children: [
-        Flexible(
-          flex: 3,
-          // Un libellé long rétrécit plutôt que d'être coupé.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(label, style: muted, maxLines: 1),
-          ),
-        ),
+        Flexible(flex: 3, child: OneLine(label, style: muted)),
         const SizedBox(width: 16),
         Expanded(
           flex: 4,
@@ -411,20 +431,10 @@ class ZenHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Un titre long rétrécit plutôt que d'être coupé.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    style: theme.textTheme.headlineSmall,
-                  ),
-                ),
+                OneLine(title, style: theme.textTheme.headlineSmall),
                 if (subtitle != null)
-                  Text(
+                  OneLine(
                     subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -570,7 +580,7 @@ class ZenTabs extends StatelessWidget {
                     ),
                   ),
                   alignment: Alignment.center,
-                  child: Text(
+                  child: OneLine(
                     labels[i],
                     style: TextStyle(
                       fontSize: 16,

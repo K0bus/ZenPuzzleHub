@@ -210,7 +210,11 @@ class _Palette extends StatelessWidget {
               final locked = c.isOver;
               return Pressable(
                 haptic: false,
-                semanticLabel: floodNames[k],
+                semanticLabel: [
+                  floodNames[k],
+                  if (current) 'couleur de la zone',
+                  if (hinted == k) 'indice',
+                ].join(', '),
                 onTap: current || locked ? null : () => c.play(k),
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 160),

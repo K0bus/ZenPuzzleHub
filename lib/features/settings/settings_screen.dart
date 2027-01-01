@@ -34,7 +34,12 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => Navigator.of(context).maybePop(),
                 ),
                 const SizedBox(width: 16),
-                Text('Réglages', style: theme.textTheme.headlineSmall),
+                Expanded(
+                  child: OneLine(
+                    'Réglages',
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 24),

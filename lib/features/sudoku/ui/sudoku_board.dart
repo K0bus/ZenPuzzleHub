@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../state/sudoku_controller.dart';
 import 'sudoku_effects.dart';
@@ -60,6 +62,8 @@ class _SudokuBoardViewState extends State<SudokuBoardView>
         builder: (context, box) {
           final cell = box.maxWidth / controller.size;
           return GestureDetector(
+            // Chaque case a sa propre action (semanticsBuilder du peintre).
+            excludeFromSemantics: true,
             onTapDown: (d) {
               final c = (d.localPosition.dx / cell).floor().clamp(
                 0,
@@ -72,9 +76,14 @@ class _SudokuBoardViewState extends State<SudokuBoardView>
               controller.select(r * controller.size + c);
             },
             child: RepaintBoundary(
-              child: CustomPaint(
-                size: Size.square(box.maxWidth),
-                painter: _SudokuPainter(controller, scheme, _fx, _glyphs),
+              // Un nouveau peintre à chaque coup, pour que les libellés
+              // d'accessibilité suivent l'état.
+              child: ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => CustomPaint(
+                  size: Size.square(box.maxWidth),
+                  painter: _SudokuPainter(controller, scheme, _fx, _glyphs),
+                ),
               ),
             ),
           );
@@ -119,12 +128,24 @@ class _Glyphs {
 
 class _SudokuPainter extends CustomPainter {
   _SudokuPainter(this.c, this.scheme, this.fx, this.glyphs)
-    : super(repaint: Listenable.merge([c, fx.clock]));
+    : _spoken = [
+        ...c.values,
+        ...c.notes,
+        c.selected,
+        c.errorCell,
+        c.errorDigit,
+        c.hint,
+      ],
+      super(repaint: Listenable.merge([c, fx.clock]));
 
   final SudokuController c;
   final ColorScheme scheme;
   final SudokuEffects fx;
   final _Glyphs glyphs;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<Object?> _spoken;
 
   final Paint _fill = Paint();
   late final List<double> _halo = List.filled(c.spec.cellCount, 0);
@@ -359,6 +380,47 @@ class _SudokuPainter extends CustomPainter {
     tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
     canvas.restore();
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / n;
+    final hinted = c.hint?.cells ?? const <int>[];
+    return [
+      for (var i = 0; i < n * n; i++)
+        boardNode(
+          Rect.fromLTWH(i % n * cs, i ~/ n * cs, cs, cs),
+          cellLabel(i, n, [
+            _stateLabel(i),
+            if (c.errorCell == i && c.errorDigit != null)
+              '${c.errorDigit} refusé',
+            // Zones que le numéro de ligne et de colonne ne laisse pas deviner.
+            if (c.spec.irregular)
+              'zone ${ZenColors.regionNames[c.spec.regions[i] % ZenColors.regionNames.length]}',
+            if (c.spec.diagonals &&
+                (i ~/ n == i % n || i ~/ n + i % n == n - 1))
+              'diagonale',
+            if (hinted.contains(i)) 'indice',
+          ]),
+          selected: c.selected == i,
+          onTap: () => c.select(i),
+        ),
+    ];
+  };
+
+  String _stateLabel(int i) {
+    final v = c.values[i];
+    if (v != 0) return c.isGiven(i) ? '$v, fixe' : '$v';
+    final notes = [
+      for (var d = 1; d <= c.size; d++)
+        if (c.notes[i] & (1 << (d - 1)) != 0) d,
+    ];
+    return notes.isEmpty ? 'vide' : 'notes ${notes.join(' ')}';
+  }
+
+  @override
+  bool shouldRebuildSemantics(_SudokuPainter old) =>
+      old.c != c || !listEquals(old._spoken, _spoken);
 
   @override
   bool shouldRepaint(_SudokuPainter old) =>
