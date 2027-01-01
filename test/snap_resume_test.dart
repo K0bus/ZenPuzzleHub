@@ -100,4 +100,42 @@ void main() {
     );
     await closeGame(tester);
   });
+
+  testWidgets('un second doigt ne tire pas le trait jusqu’à lui', (
+    tester,
+  ) async {
+    final c = await openGame(tester, session) as SnapController;
+    final n = c.size;
+    final board = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_SnapPainter',
+      ),
+    );
+    final cs = board.width / n;
+    Offset at(int i) =>
+        board.topLeft + Offset((i % n + 0.5) * cs, (i ~/ n + 0.5) * cs);
+    final g = await tester.startGesture(at(p.path[0]));
+    await g.moveTo(at(p.path[1]));
+    expect(c.trail, p.path.take(2));
+    // Une case à deux pas de la pointe, en ligne droite par une case libre.
+    final head = p.path[1];
+    final far = [
+      for (final (d, ok) in [
+        (1, head % n < n - 2),
+        (-1, head % n > 1),
+        (n, head ~/ n < n - 2),
+        (-n, head ~/ n > 1),
+      ])
+        if (ok && head + d != p.path[0] && !p.numbers.containsKey(head + d))
+          head + 2 * d,
+    ].first;
+    final palm = await tester.startGesture(at(far), pointer: 9);
+    await palm.moveBy(const Offset(3, 3));
+    await tester.pump();
+    expect(c.trail, p.path.take(2));
+    await palm.up();
+    await g.up();
+    await tester.pump(const Duration(seconds: 4));
+    await closeGame(tester);
+  });
 }
