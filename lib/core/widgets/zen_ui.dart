@@ -433,10 +433,8 @@ class ZenHeader extends StatelessWidget {
               children: [
                 OneLine(title, style: theme.textTheme.headlineSmall),
                 if (subtitle != null)
-                  Text(
+                  OneLine(
                     subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),

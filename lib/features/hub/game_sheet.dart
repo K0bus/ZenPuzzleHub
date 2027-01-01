@@ -143,7 +143,7 @@ class _GameSheetState extends ConsumerState<GameSheet> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   Text(
                     kind.rules,
                     style: theme.textTheme.bodyLarge?.copyWith(
@@ -151,7 +151,7 @@ class _GameSheetState extends ConsumerState<GameSheet> {
                       height: 1.45,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
@@ -161,11 +161,11 @@ class _GameSheetState extends ConsumerState<GameSheet> {
                     ),
                   ),
                   if (kind.hasVariants) ...[
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
                     Text('Mode', style: theme.textTheme.headlineSmall),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     SizedBox(
-                      height: 212,
+                      height: 186,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         clipBehavior: Clip.none,
@@ -185,9 +185,9 @@ class _GameSheetState extends ConsumerState<GameSheet> {
                     ),
                   ],
                   if (kind.twists.isNotEmpty) ...[
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
                     Text('Règle', style: theme.textTheme.headlineSmall),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         for (final t in kind.twists) ...[
@@ -204,9 +204,9 @@ class _GameSheetState extends ConsumerState<GameSheet> {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
                   Text('Difficulté', style: theme.textTheme.headlineSmall),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       for (final d in Difficulty.values) ...[
