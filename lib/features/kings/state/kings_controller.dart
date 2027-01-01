@@ -14,7 +14,16 @@ class KingsController extends GameController {
   final List<KingMark> marks;
   int? errorCell;
 
+  /// Historique des ronds : un trait (ou un appui) par entrée, chaque case
+  /// codée `case * 2 + (rond avant ? 1 : 0)`. Seules y figurent des cases que
+  /// le joueur peut encore modifier : ni roi, ni case exclue par un roi.
+  final List<List<int>> _undo = [];
+
+  /// Trait en cours pendant un glisser.
+  List<int>? _stroke;
+
   int get size => puzzle.size;
+  bool get canUndo => _undo.isNotEmpty && !isOver;
 
   Iterable<int> get kings sync* {
     for (var i = 0; i < marks.length; i++) {
@@ -62,13 +71,58 @@ class KingsController extends GameController {
       case KingMark.none when isAutoDot(cell):
         return;
       case KingMark.none:
-        marks[cell] = KingMark.dot;
-        Haptics.tap();
+        _setDot(cell, true);
       case KingMark.dot:
-        marks[cell] = KingMark.none;
-        Haptics.tap();
+        _setDot(cell, false);
     }
+    Haptics.tap();
     notifyListeners();
+  }
+
+  /// Pose ou retire un rond et le note dans l'historique.
+  void _setDot(int cell, bool dot) {
+    final before = cell * 2 + (marks[cell] == KingMark.dot ? 1 : 0);
+    final stroke = _stroke;
+    if (stroke == null) {
+      _undo.add([before]);
+    } else {
+      if (stroke.isEmpty) _undo.add(stroke);
+      stroke.add(before);
+    }
+    _mark(cell, dot);
+  }
+
+  void _mark(int cell, bool dot) {
+    marks[cell] = dot ? KingMark.dot : KingMark.none;
+    // Le joueur a repris la main sur la case refusée : elle n'est plus rouge.
+    if (errorCell == cell) {
+      errorCell = null;
+      message = null;
+    }
+    // L'indice demandait de retirer ce rond.
+    final hinted = hint?.cells;
+    if (!dot && hinted != null && hinted.length == 1 && hinted.first == cell) {
+      hint = null;
+    }
+  }
+
+  /// Annule le dernier trait de ronds. Ne touche ni aux rois ni aux vies.
+  void undo() {
+    if (!canUndo) return;
+    for (final m in _undo.removeLast()) {
+      _mark(m ~/ 2, m.isOdd);
+    }
+    if (_stroke != null) beginStroke();
+    Haptics.tick();
+    notifyListeners();
+  }
+
+  /// Oublie les cases que le joueur ne peut plus modifier à la main.
+  void _forget(bool Function(int cell) gone) {
+    for (final entry in _undo) {
+      entry.removeWhere((m) => gone(m ~/ 2));
+    }
+    _undo.removeWhere((entry) => entry.isEmpty);
   }
 
   /// Double appui : tente de poser un roi, quel que soit l'état du repère.
@@ -85,12 +139,16 @@ class KingsController extends GameController {
     notifyListeners();
   }
 
+  /// Début et fin d'un glisser : ses ronds s'annulent ensemble.
+  void beginStroke() => _stroke = [];
+  void endStroke() => _stroke = null;
+
   /// Glisser : pose (ou efface) des ronds sur les cases traversées.
   void paintDot(int cell, {required bool add}) {
-    if (isOver || marks[cell] == KingMark.king) return;
-    final next = add ? KingMark.dot : KingMark.none;
-    if (marks[cell] == next) return;
-    marks[cell] = next;
+    if (isOver || marks[cell] == KingMark.king || isAutoDot(cell)) return;
+    if ((marks[cell] == KingMark.dot) == add) return;
+    _setDot(cell, add);
+    Haptics.tap();
     notifyListeners();
   }
 
@@ -98,6 +156,7 @@ class KingsController extends GameController {
     if (!puzzle.isKing(cell)) {
       errorCell = cell;
       marks[cell] = KingMark.dot;
+      _forget((i) => i == cell);
       Haptics.error();
       loseLife(
         conflicts(cell).isNotEmpty
@@ -113,12 +172,65 @@ class KingsController extends GameController {
     message = null;
     hint = null;
     marks[cell] = KingMark.king;
+    _forget((i) => i == cell || isAutoDot(i));
     if (kings.length == size) win();
+  }
+
+  @override
+  int get fingerprint =>
+      gridHash([size, ...puzzle.regions, ...puzzle.solution]);
+
+  @override
+  Map<String, dynamic> saveState() => {
+    'marks': [for (final m in marks) m.index],
+    'undo': [for (final entry in _undo) List.of(entry)],
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final saved = [
+      for (final m in json['marks'] as List) KingMark.values[m as int],
+    ];
+    final undo = [
+      for (final entry in json['undo'] as List) List<int>.from(entry as List),
+    ];
+    if (saved.length != marks.length) throw const FormatException('rois');
+    var placed = 0;
+    for (var i = 0; i < saved.length; i++) {
+      if (saved[i] != KingMark.king) continue;
+      if (!puzzle.isKing(i)) throw const FormatException('rois : roi faux');
+      placed++;
+    }
+    if (placed >= size) throw const FormatException('rois : partie finie');
+    for (final entry in undo) {
+      if (entry.isEmpty ||
+          entry.any(
+            (m) =>
+                m < 0 ||
+                m ~/ 2 >= saved.length ||
+                saved[m ~/ 2] == KingMark.king,
+          )) {
+        throw const FormatException('rois : historique');
+      }
+    }
+    marks.setAll(0, saved);
+    _undo
+      ..clear()
+      ..addAll(undo);
   }
 
   @override
   Hint computeHint() {
     final n = size;
+    // Un rond posé sur la case d'un roi fausserait toutes les déductions.
+    for (var i = 0; i < n * n; i++) {
+      if (marks[i] == KingMark.dot && puzzle.isKing(i)) {
+        return Hint(
+          'Ce rond écarte une case dont une couleur a besoin : retire-le.',
+          [i],
+        );
+      }
+    }
     final placedRegions = {for (final k in kings) puzzle.regions[k]};
     // Une couleur sans roi qui n'a plus qu'une case possible.
     for (var reg = 0; reg < n; reg++) {
