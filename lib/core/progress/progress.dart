@@ -290,7 +290,9 @@ abstract final class Tally {
     if (perfect) bump(Tally.perfect);
     if (!hinted) bump(noHint);
     if (session.difficulty.index >= Difficulty.hard.index) bump(hard);
-    if (newDay) bump(days);
+    // Sans compteur (mise à jour de l'application en cours de journée),
+    // aujourd'hui n'a pas encore été compté.
+    if (newDay || !next.containsKey(days)) bump(days);
     final key = game(session.kind);
     if (!next.containsKey(key)) bump(games);
     bump(key);
