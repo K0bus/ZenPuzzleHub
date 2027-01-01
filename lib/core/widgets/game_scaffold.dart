@@ -116,6 +116,11 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
   /// État à l'ouverture : une grille où rien n'a été joué n'est pas gardée.
   late final String _untouched;
 
+  /// Dernière sauvegarde écrite : passer en arrière-plan puis revenir demande
+  /// trois fois de suite la même.
+  Map<String, dynamic>? _saved;
+  String? _savedJson;
+
   bool _foreground = true;
 
   /// Vrai une fois « Recommencer » touché : cet écran reste monté le temps de
@@ -168,7 +173,17 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
     if (c.isOver || _restarted) return;
     final saves = ref.read(savedGamesProvider.notifier);
     if (c.resumed || _stateOf(c) != _untouched) {
-      saves.save(widget.session, c.snapshot());
+      final game = c.snapshot();
+      final json = jsonEncode(game);
+      final slot = SavedGamesController.slot(
+        widget.session.kind,
+        widget.session.type,
+      );
+      final kept = ref.read(savedGamesProvider)[slot]?.session.saved;
+      if (json == _savedJson && identical(kept, _saved)) return;
+      _saved = game;
+      _savedJson = json;
+      saves.save(widget.session, game);
     } else if (widget.session.saved != null) {
       // Sauvegarde refusée (générateur modifié, données abîmées) : proposer
       // encore de la reprendre repartirait de zéro à chaque fois.
