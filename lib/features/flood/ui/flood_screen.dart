@@ -170,6 +170,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           time: () => _anim.value * _anim.duration!.inMilliseconds / 1000,
           won: _c.status == GameStatus.won,
           shapes: widget.shapes,
+          region: FloodEngine.region(_c.cells, _c.size).toSet(),
+          anchor: Theme.of(context).colorScheme.onSurface,
           repaint: _anim,
         ),
       ),

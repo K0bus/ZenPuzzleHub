@@ -228,20 +228,25 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
               ).tubeAt(d.localPosition);
               if (i != null) _c.tap(i);
             },
-            child: CustomPaint(
-              size: _size,
-              painter: ColorSortPainter(
-                repaint: _frame,
-                tubes: _c.tubes,
-                capacity: _c.capacity,
-                scheme: scheme,
-                lifts: _lift,
-                selected: _c.selected,
-                hint: _c.hint?.cells ?? const [],
-                shapes: widget.shapes,
-                pour: _pour,
-                pourT: _pourT,
-                winT: _won ? _winT : 0,
+            // Le painter est recréé à chaque image : versement, levée et
+            // victoire lui sont passés par valeur (sinon ils restent figés).
+            child: ValueListenableBuilder<int>(
+              valueListenable: _frame,
+              builder: (context, _, _) => CustomPaint(
+                size: _size,
+                painter: ColorSortPainter(
+                  repaint: _frame,
+                  tubes: _c.tubes,
+                  capacity: _c.capacity,
+                  scheme: scheme,
+                  lifts: _lift,
+                  selected: _c.selected,
+                  hint: _c.hint?.cells ?? const [],
+                  shapes: widget.shapes,
+                  pour: _pour,
+                  pourT: _pourT,
+                  winT: _won ? _winT : 0,
+                ),
               ),
             ),
           ),
