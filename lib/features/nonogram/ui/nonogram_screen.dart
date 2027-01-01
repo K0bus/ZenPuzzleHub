@@ -1,17 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/feedback/feedback_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../engine/nonogram_engine.dart';
 import '../state/nonogram_controller.dart';
+import 'nonogram_effects.dart';
 
 class NonogramScreen extends StatelessWidget {
   const NonogramScreen({super.key, required this.session});
@@ -39,17 +39,9 @@ class _NonogramGame extends StatefulWidget {
 class _NonogramGameState extends State<_NonogramGame>
     with SingleTickerProviderStateMixin {
   late final NonogramController _c = NonogramController(widget.puzzle);
-  late final Ticker _ticker = createTicker(_onTick);
+  late final EffectsClock _clock = EffectsClock(this);
+  late final NonogramEffects _fx;
   final _repaint = ValueNotifier<int>(0);
-
-  late final List<double> _fill = List.filled(
-    widget.puzzle.size * widget.puzzle.size,
-    0,
-  );
-  late final List<double> _cross = List.filled(_fill.length, 0);
-  double _win = 0;
-  bool _reduced = false;
-  Duration _last = Duration.zero;
 
   /// Dernière case touchée (met en valeur sa ligne et sa colonne).
   int? _focus;
@@ -64,18 +56,18 @@ class _NonogramGameState extends State<_NonogramGame>
   @override
   void initState() {
     super.initState();
-    _c.addListener(_sync);
     // Reprise d'une partie : la grille s'affiche directement dans son état.
-    _snap();
+    _fx = NonogramEffects(_c);
+    _clock.continuous = () => _c.hint != null;
+    _c.addListener(_sync);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced = MediaQuery.disableAnimationsOf(context);
-    if (_reduced) {
-      _ticker.stop();
-      _snap();
+    final enabled = !MediaQuery.disableAnimationsOf(context);
+    if (enabled != _clock.enabled) {
+      _clock.enabled = enabled;
       _repaint.value++;
     }
   }
@@ -83,70 +75,14 @@ class _NonogramGameState extends State<_NonogramGame>
   @override
   void dispose() {
     _holdTimer?.cancel();
-    _ticker.dispose();
     _c.removeListener(_sync);
+    _clock.dispose();
     _c.dispose();
     _repaint.dispose();
     super.dispose();
   }
 
-  bool _settled() {
-    final won = _c.status == GameStatus.won;
-    if ((won ? 1.0 : 0.0) != _win) return false;
-    for (var i = 0; i < _fill.length; i++) {
-      if (_fill[i] != (_c.marks[i] == NonoMark.filled ? 1.0 : 0.0)) {
-        return false;
-      }
-      if (_cross[i] != (_c.marks[i] == NonoMark.crossed ? 1.0 : 0.0)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  void _sync() {
-    if (_reduced) {
-      _snap();
-      _repaint.value++;
-      return;
-    }
-    if (!_settled() && !_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
-    }
-  }
-
-  void _snap() {
-    for (var i = 0; i < _fill.length; i++) {
-      _fill[i] = _c.marks[i] == NonoMark.filled ? 1 : 0;
-      _cross[i] = _c.marks[i] == NonoMark.crossed ? 1 : 0;
-    }
-    _win = _c.status == GameStatus.won ? 1 : 0;
-  }
-
-  double _approach(double v, double target, double step) =>
-      v < target ? math.min(target, v + step) : math.max(target, v - step);
-
-  void _onTick(Duration elapsed) {
-    final dt = math.min((elapsed - _last).inMicroseconds / 1e6, 0.05);
-    _last = elapsed;
-    final step = dt / 0.18;
-    for (var i = 0; i < _fill.length; i++) {
-      _fill[i] = _approach(
-        _fill[i],
-        _c.marks[i] == NonoMark.filled ? 1 : 0,
-        step,
-      );
-      _cross[i] = _approach(
-        _cross[i],
-        _c.marks[i] == NonoMark.crossed ? 1 : 0,
-        step,
-      );
-    }
-    _win = _approach(_win, _c.status == GameStatus.won ? 1 : 0, dt / 2.0);
-    _repaint.value++;
-    if (_settled()) _ticker.stop();
-  }
+  void _sync() => _fx.sync(_c, _clock);
 
   // --- gestes -------------------------------------------------------------
 
@@ -261,18 +197,15 @@ class _NonogramGameState extends State<_NonogramGame>
               onPointerMove: (e) => _move(cellAt(e.localPosition)),
               onPointerUp: (_) => _up(),
               onPointerCancel: (_) => _up(),
-              child: ListenableBuilder(
-                listenable: _c,
-                builder: (context, _) => CustomPaint(
+              child: RepaintBoundary(
+                child: CustomPaint(
                   painter: _BoardPainter(
-                    repaint: _repaint,
+                    repaint: Listenable.merge([_c, _clock, _repaint]),
                     geo: geo,
                     c: _c,
-                    fill: _fill,
-                    cross: _cross,
-                    win: () => _win,
+                    clock: _clock,
+                    fx: _fx,
                     focus: () => _focus,
-                    hinted: _c.hint?.cells.toSet() ?? const {},
                     scheme: scheme,
                   ),
                 ),
@@ -313,21 +246,17 @@ class _BoardPainter extends CustomPainter {
     required Listenable repaint,
     required this.geo,
     required this.c,
-    required this.fill,
-    required this.cross,
-    required this.win,
+    required this.clock,
+    required this.fx,
     required this.focus,
-    required this.hinted,
     required this.scheme,
   }) : super(repaint: repaint);
 
   final NonogramGeo geo;
   final NonogramController c;
-  final List<double> fill;
-  final List<double> cross;
-  final double Function() win;
+  final EffectsClock clock;
+  final NonogramEffects fx;
   final int? Function() focus;
-  final Set<int> hinted;
   final ColorScheme scheme;
 
   void _text(
@@ -364,7 +293,9 @@ class _BoardPainter extends CustomPainter {
     final n = c.size;
     final cs = size.width / geo.units;
     final ox = geo.gw * cs, oy = geo.gh * cs;
-    final w = win();
+    final w = fx.win(c, clock);
+    final hinted = c.hint?.cells.toSet() ?? const <int>{};
+    final hintAlpha = 0.4 + 0.15 * fx.breath(clock);
     final gap = cs * 0.075 * (1 - w);
     final fs = cs * 0.46;
 
@@ -391,10 +322,11 @@ class _BoardPainter extends CustomPainter {
       if (hinted.contains(i)) {
         canvas.drawRRect(
           RRect.fromRectAndRadius(body, rr),
-          Paint()..color = ZenColors.amber.withValues(alpha: 0.4),
+          Paint()..color = ZenColors.amber.withValues(alpha: hintAlpha),
         );
       }
-      final fv = Curves.easeOutCubic.transform(fill[i].clamp(0.0, 1.0));
+      final raw = fx.fill[i].value(clock).clamp(0.0, 1.0);
+      final fv = Curves.easeOutCubic.transform(raw);
       if (fv > 0) {
         // L'image se révèle en vague douce, du coin haut-gauche au coin bas-droit.
         final diag = (r + col) / (2 * n - 2);
@@ -408,7 +340,7 @@ class _BoardPainter extends CustomPainter {
           Paint()..color = color.withValues(alpha: fv),
         );
       }
-      final xv = cross[i];
+      final xv = fx.cross[i].value(clock);
       if (xv > 0) {
         final a = xv * (1 - w);
         final m = cs * 0.3 + cs * 0.1 * (1 - xv);
@@ -484,5 +416,6 @@ class _BoardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BoardPainter old) => true;
+  bool shouldRepaint(_BoardPainter old) =>
+      old.geo != geo || old.scheme != scheme;
 }

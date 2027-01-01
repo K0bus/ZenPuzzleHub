@@ -46,6 +46,7 @@ class _SudokuGameState extends State<_SudokuGame> {
   Widget build(BuildContext context) => GameScaffold(
     session: widget.session,
     controller: _c,
+    winDelay: const Duration(milliseconds: 1500),
     livesStyle: LivesStyle.errors,
     board: SudokuBoardView(controller: _c),
     hintFirst: false,
