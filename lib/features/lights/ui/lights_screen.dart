@@ -1,15 +1,16 @@
-import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/lights_engine.dart';
 import '../state/lights_controller.dart';
+import 'lights_effects.dart';
 
 class LightsScreen extends StatelessWidget {
   const LightsScreen({super.key, required this.session});
@@ -66,9 +67,9 @@ class _LightsGameState extends State<_LightsGame> {
   );
 }
 
-/// Plateau : chaque case garde sa propre luminosité affichée, qui suit l'état
-/// réel avec un retard proportionnel à sa distance à la case touchée — une
-/// vague de lumière douce.
+/// Plateau : un seul peintre. Chaque case garde sa luminosité datée
+/// ([LightsEffects]) : elle suit l'état réel avec un retard proportionnel à sa
+/// distance à la case touchée — une vague de lumière douce.
 class _Board extends StatefulWidget {
   const _Board({required this.c});
 
@@ -78,130 +79,109 @@ class _Board extends StatefulWidget {
   State<_Board> createState() => _BoardState();
 }
 
-class _BoardState extends State<_Board> {
-  static const _step = Duration(milliseconds: 70);
-
-  late final List<bool> _shown = List<bool>.of(widget.c.lit);
-  final _timers = <Timer>[];
-  bool _reduced = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.c.addListener(_sync);
-  }
+class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
+  late final EffectsClock _clock = EffectsClock(this)
+    ..continuous = () => widget.c.hint != null;
+  late final LightsEffects _fx = LightsEffects(_clock, widget.c);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced = MediaQuery.disableAnimationsOf(context);
+    // « Réduire les animations » : tout s'affiche directement.
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
   }
 
   @override
   void dispose() {
-    widget.c.removeListener(_sync);
-    for (final t in _timers) {
-      t.cancel();
-    }
+    _fx.dispose();
+    _clock.dispose();
     super.dispose();
-  }
-
-  void _sync() {
-    final c = widget.c;
-    final n = c.size;
-    final origin = c.lastPressed ?? (n * n) ~/ 2;
-    final won = c.status == GameStatus.won;
-    for (var i = 0; i < n * n; i++) {
-      final want = c.lit[i];
-      if (_shown[i] == want) continue;
-      final dist = (i ~/ n - origin ~/ n).abs() + (i % n - origin % n).abs();
-      if (_reduced) {
-        _shown[i] = want;
-        continue;
-      }
-      final delay = _step * (won ? dist : (dist > 0 ? 1 : 0));
-      _timers.add(
-        Timer(delay, () {
-          if (!mounted) return;
-          setState(() => _shown[i] = widget.c.lit[i]);
-        }),
-      );
-    }
-    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
-    final n = c.size;
     final scheme = Theme.of(context).colorScheme;
-    final hinted = c.hint?.cells.toSet() ?? const <int>{};
-    final won = c.status == GameStatus.won;
-    final dur = Duration(milliseconds: _reduced ? 0 : (won ? 600 : 380));
     return AspectRatio(
       aspectRatio: 1,
       child: LayoutBuilder(
         builder: (context, box) {
-          final cs = box.maxWidth / n;
-          return Column(
-            children: [
-              for (var r = 0; r < n; r++)
-                Expanded(
-                  child: Row(
-                    children: [
-                      for (var col = 0; col < n; col++)
-                        Expanded(
-                          child: _cell(
-                            r * n + col,
-                            cs,
-                            scheme,
-                            hinted.contains(r * n + col),
-                            dur,
-                          ),
-                        ),
-                    ],
-                  ),
+          final side = box.biggest.shortestSide;
+          final cs = side / c.size;
+          return Semantics(
+            label: 'Plateau de lumières',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) {
+                final col = (d.localPosition.dx / cs).floor();
+                final r = (d.localPosition.dy / cs).floor();
+                if (col < 0 || r < 0 || col >= c.size || r >= c.size) return;
+                c.tap(r * c.size + col);
+              },
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: Size.square(side),
+                  painter: _LightsPainter(c, scheme, _fx),
                 ),
-            ],
+              ),
+            ),
           );
         },
       ),
     );
   }
+}
 
-  Widget _cell(
-    int i,
-    double cs,
-    ColorScheme scheme,
-    bool hinted,
-    Duration dur,
-  ) {
-    final on = _shown[i];
-    return Semantics(
-      button: true,
-      label: on ? 'Case allumée' : 'Case éteinte',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.c.tap(i),
-        child: AnimatedScale(
-          scale: on ? 1.0 : 0.92,
-          duration: dur,
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: dur,
-            curve: Curves.easeOutCubic,
-            margin: EdgeInsets.all(cs * 0.05),
-            decoration: BoxDecoration(
-              color: on ? ZenColors.amber : scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(cs * 0.26),
-              border: Border.all(
-                color: hinted ? ZenColors.jade : Colors.transparent,
-                width: 3,
-              ),
-            ),
+class _LightsPainter extends CustomPainter {
+  _LightsPainter(this.c, this.scheme, this.fx)
+    : super(repaint: Listenable.merge([c, fx.clock]));
+
+  final LightsController c;
+  final ColorScheme scheme;
+  final LightsEffects fx;
+
+  final Paint _fill = Paint();
+  final Paint _stroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = c.size;
+    final cs = size.width / n;
+    final hinted = c.hint?.cells.toSet() ?? const <int>{};
+    final pulse = fx.hintPulse;
+    final off = scheme.surfaceContainerHigh;
+    final radius = Radius.circular(cs * 0.26);
+    for (var i = 0; i < n * n; i++) {
+      final r = i ~/ n, col = i % n;
+      final g = fx.glow(i);
+      final wave = math.sin(fx.winPulse(r) * math.pi);
+      final s = (0.92 + 0.08 * g) * (1 + 0.05 * wave);
+      final center = Offset((col + 0.5) * cs, (r + 0.5) * cs);
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(s);
+      canvas.translate(-center.dx, -center.dy);
+      final cell = Rect.fromLTWH(col * cs, r * cs, cs, cs);
+      final rect = cell.deflate(cs * 0.05);
+      _fill.color = Color.lerp(off, ZenColors.amber, g)!;
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), _fill);
+      if (hinted.contains(i)) {
+        _stroke.color = ZenColors.jade.withValues(alpha: 0.55 + 0.45 * pulse);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            rect.deflate(1.5),
+            Radius.circular(cs * 0.26 - 1.5),
           ),
-        ),
-      ),
-    );
+          _stroke,
+        );
+      }
+      canvas.restore();
+    }
   }
+
+  @override
+  bool shouldRepaint(_LightsPainter old) =>
+      old.c != c || old.scheme != scheme || old.fx != fx;
 }
