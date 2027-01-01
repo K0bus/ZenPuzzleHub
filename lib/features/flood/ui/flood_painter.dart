@@ -143,22 +143,33 @@ class FloodBoardPainter extends CustomPainter {
     if (!won) _paintAnchor(canvas, cs);
   }
 
+  bool _outside(int r, int c) {
+    if (r < 0 || c < 0 || r >= size || c >= size) return true;
+    return !region.contains(r * size + c);
+  }
+
   /// Contour de la zone qui absorbe les couleurs + repère sur son angle.
   void _paintAnchor(Canvas canvas, double cs) {
     final edge = Path();
     for (final i in region) {
       final r = i ~/ size, c = i % size;
       final x = c * cs, y = r * cs;
-      bool out(int rr, int cc) =>
-          rr < 0 ||
-          cc < 0 ||
-          rr >= size ||
-          cc >= size ||
-          !region.contains(rr * size + cc);
-      if (out(r - 1, c)) edge..moveTo(x, y)..lineTo(x + cs, y);
-      if (out(r + 1, c)) edge..moveTo(x, y + cs)..lineTo(x + cs, y + cs);
-      if (out(r, c - 1)) edge..moveTo(x, y)..lineTo(x, y + cs);
-      if (out(r, c + 1)) edge..moveTo(x + cs, y)..lineTo(x + cs, y + cs);
+      if (_outside(r - 1, c)) {
+        edge.moveTo(x, y);
+        edge.lineTo(x + cs, y);
+      }
+      if (_outside(r + 1, c)) {
+        edge.moveTo(x, y + cs);
+        edge.lineTo(x + cs, y + cs);
+      }
+      if (_outside(r, c - 1)) {
+        edge.moveTo(x, y);
+        edge.lineTo(x, y + cs);
+      }
+      if (_outside(r, c + 1)) {
+        edge.moveTo(x + cs, y);
+        edge.lineTo(x + cs, y + cs);
+      }
     }
     final line = Paint()
       ..style = PaintingStyle.stroke
