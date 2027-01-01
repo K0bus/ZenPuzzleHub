@@ -21,7 +21,16 @@ class BinaryController extends GameController {
   /// Dernière case modifiée (pour l'animation).
   int? lastChanged;
 
+  /// Une entrée par case travaillée : la case et son symbole d'avant. Les
+  /// appuis successifs sur une même case ne forment qu'une entrée.
   final List<(int, int)> _undo = [];
+
+  /// Case en cours de réglage (dernière entrée de [_undo]) : le joueur passe
+  /// par « soleil » pour poser une lune, la faute attend donc [_settle].
+  int? _open;
+
+  /// Conflits déjà présents avant de toucher à [_open].
+  Set<int> _calm = const {};
 
   int get size => puzzle.size;
   bool isGiven(int i) => puzzle.givens[i] != 0;
@@ -36,29 +45,40 @@ class BinaryController extends GameController {
       notifyListeners();
       return;
     }
-    _set(i, (cells[i] + 1) % 3);
-  }
-
-  void _set(int i, int value) {
-    _undo.add((i, cells[i]));
-    cells[i] = value;
-    _after(i);
-  }
-
-  void _after(int i) {
+    if (_open != i) {
+      _settle();
+      _undo.add((i, cells[i]));
+      _open = i;
+      _calm = conflicts;
+    }
+    cells[i] = (cells[i] + 1) % 3;
+    if (cells[i] == _undo.last.$2) {
+      // Tour complet : rien à annuler.
+      _undo.removeLast();
+      _open = null;
+    }
     final before = conflicts;
     conflicts = rules.conflicts(cells);
     lastChanged = i;
     hint = null;
     message = null;
     if (conflicts.difference(before).isNotEmpty) {
-      Haptics.error();
-      loseLife(_why());
+      // Signalé tout de suite, mais compté seulement par [_settle].
+      Haptics.tick();
+      say(_why());
     } else {
       Haptics.tap();
     }
     if (conflicts.isEmpty && !cells.contains(0)) win();
     notifyListeners();
+  }
+
+  /// Le joueur passe à autre chose : la case en cours est tenue pour posée, et
+  /// compte une faute si elle a créé un conflit.
+  void _settle() {
+    if (_open == null) return;
+    _open = null;
+    if (conflicts.difference(_calm).isNotEmpty) loseLife();
   }
 
   String _why() {
@@ -88,9 +108,12 @@ class BinaryController extends GameController {
         'sans deux lignes identiques, et les signes respectés.';
   }
 
+  /// Rend à la dernière case travaillée son symbole d'avant. Une faute encore
+  /// en attente est oubliée ; une faute comptée le reste.
   void undo() {
     if (!canUndo) return;
     final (i, previous) = _undo.removeLast();
+    _open = null;
     cells[i] = previous;
     conflicts = rules.conflicts(cells);
     lastChanged = i;
@@ -101,18 +124,92 @@ class BinaryController extends GameController {
   }
 
   @override
-  Hint computeHint() {
-    // Une case posée qui ne correspond pas à la solution.
-    for (var i = 0; i < cells.length; i++) {
-      if (cells[i] != 0 && cells[i] != puzzle.solution[i]) {
-        return Hint(
-          conflicts.isEmpty
-              ? 'Une case posée n’est pas la bonne, même si aucune règle '
-                    'n’est encore enfreinte.'
-              : 'Cette case enfreint une règle : retire-la ou change-la.',
-          [if (conflicts.contains(i) || conflicts.isEmpty) i],
-        );
+  int get fingerprint => gridHash([
+    size,
+    ...puzzle.givens,
+    ...puzzle.solution,
+    ...puzzle.hSigns,
+    ...puzzle.vSigns,
+  ]);
+
+  @override
+  Map<String, dynamic> saveState() => {
+    'cells': List.of(cells),
+    'undo': [
+      for (final (i, v) in _undo) ...[i, v],
+    ],
+    // La faute en attente se retrouve à partir de la dernière entrée.
+    'open': _open != null,
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final saved = List<int>.from(json['cells'] as List);
+    final flat = List<int>.from(json['undo'] as List);
+    final open = json['open'] as bool;
+    bool symbol(int v) => v >= 0 && v <= 2;
+    if (saved.length != cells.length ||
+        !saved.every(symbol) ||
+        flat.length.isOdd ||
+        (open && flat.isEmpty)) {
+      throw const FormatException('binaire');
+    }
+    for (var i = 0; i < saved.length; i++) {
+      if (isGiven(i) && saved[i] != puzzle.givens[i]) {
+        throw const FormatException('binaire : case donnée');
       }
+    }
+    final moves = [
+      for (var k = 0; k < flat.length; k += 2) (flat[k], flat[k + 1]),
+    ];
+    if (moves.any(
+      (m) => m.$1 < 0 || m.$1 >= saved.length || isGiven(m.$1) || !symbol(m.$2),
+    )) {
+      throw const FormatException('binaire : historique');
+    }
+    final bad = rules.conflicts(saved);
+    if (bad.isEmpty && !saved.contains(0)) {
+      throw const FormatException('binaire : partie finie');
+    }
+    final calm = open
+        ? rules.conflicts(List.of(saved)..[moves.last.$1] = moves.last.$2)
+        : const <int>{};
+    cells.setAll(0, saved);
+    conflicts = bad;
+    _undo
+      ..clear()
+      ..addAll(moves);
+    _open = open ? moves.last.$1 : null;
+    _calm = calm;
+  }
+
+  @override
+  void showHint() {
+    if (!isOver) _settle();
+    super.showHint();
+  }
+
+  @override
+  Hint computeHint() {
+    // Une case posée qui ne correspond pas à la solution, d'abord parmi
+    // celles qui enfreignent visiblement une règle.
+    final wrong = [
+      for (var i = 0; i < cells.length; i++)
+        if (cells[i] != 0 && cells[i] != puzzle.solution[i]) i,
+    ];
+    for (final i in wrong) {
+      if (conflicts.contains(i)) {
+        return Hint('Cette case enfreint une règle : retire-la ou change-la.', [
+          i,
+        ]);
+      }
+    }
+    if (wrong.isNotEmpty) {
+      return Hint(
+        'Une case posée n’est pas la bonne, même si aucune règle '
+        'n’est encore enfreinte.',
+        [wrong.first],
+      );
     }
     // Une case où un seul symbole est possible.
     for (var i = 0; i < cells.length; i++) {
