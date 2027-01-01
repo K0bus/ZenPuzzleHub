@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +31,7 @@ class HubScreen extends ConsumerWidget {
     final resumable = _latestSave(ref.watch(savedGamesProvider));
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final width = MediaQuery.sizeOf(context).width;
     final day = today();
     final daily = challengesFor(progress, ChallengePeriod.day, day);
     final dailyDone = daily.where((c) => c.done).length;
@@ -53,21 +56,20 @@ class HubScreen extends ConsumerWidget {
                   reveal(
                     Row(
                       children: [
-                        const PebbleStack(size: 52),
-                        const SizedBox(width: 14),
+                        // Sur un écran étroit, la place va d'abord au titre.
+                        if (width >= 340) ...[
+                          PebbleStack(size: width < 400 ? 40 : 52),
+                          SizedBox(width: width < 400 ? 10 : 14),
+                        ],
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Réduit plutôt que de passer à la ligne.
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Zen Puzzle Hub',
-                                  style: theme.textTheme.headlineSmall,
-                                ),
+                              OneLine(
+                                'Zen Puzzle Hub',
+                                style: theme.textTheme.headlineSmall,
                               ),
-                              Text(frenchDate(day), style: muted),
+                              OneLine(frenchDate(day), style: muted),
                             ],
                           ),
                         ),
@@ -197,7 +199,7 @@ class HubScreen extends ConsumerWidget {
                                   children: [
                                     Flexible(
                                       flex: 2,
-                                      child: Text(
+                                      child: OneLine(
                                         "Aujourd'hui $dailyDone / "
                                         '${daily.length}',
                                         style: muted,
@@ -271,11 +273,19 @@ class HubScreen extends ConsumerWidget {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
               sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 240,
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 16,
-                  childAspectRatio: 1.25,
+                  // Assez haute pour son contenu, même étroite ou avec un
+                  // texte agrandi.
+                  mainAxisExtent: math.max(
+                    (width - 40 + 16) /
+                            ((width - 40 + 16) / 256).ceil() /
+                            1.25 -
+                        16 / 1.25,
+                    _GameCard.minHeight(context),
+                  ),
                 ),
                 itemCount: GameKind.ordered.length,
                 itemBuilder: (context, i) {
@@ -344,10 +354,8 @@ class _ResumeCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                OneLine(
                   'Reprendre ${session.kind.title}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 4),
@@ -442,6 +450,13 @@ class _GameCard extends StatelessWidget {
   final GameKind kind;
   final LevelInfo level;
 
+  /// Vignette, titre, barre et marges.
+  static double minHeight(BuildContext context) {
+    final title = Theme.of(context).textTheme.titleLarge!;
+    final line = MediaQuery.textScalerOf(context).scale(title.fontSize!);
+    return 118 + line * (title.height ?? 1.3);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -455,26 +470,24 @@ class _GameCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GameArt(kind: kind, size: 56),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: Text(
-                  'Niv. ${level.level}',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w600,
+              const SizedBox(width: 6),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.only(top: 14),
+                  alignment: Alignment.topRight,
+                  child: OneLine(
+                    'Niv. ${level.level}',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           const Spacer(),
-          Text(
-            kind.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleLarge,
-          ),
+          OneLine(kind.title, style: theme.textTheme.titleLarge),
           const SizedBox(height: 12),
           ZenBar(value: level.ratio),
         ],

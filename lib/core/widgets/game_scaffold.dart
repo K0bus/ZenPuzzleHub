@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -315,7 +316,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                   ),
           ),
         );
-        final tools = <Widget>[
+        final tools = <ToolButton>[
           if (widget.hintFirst) hint,
           for (final a in widget.actions?.call() ?? const <GameAction>[])
             ToolButton(
@@ -478,15 +479,10 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                        // Les outils passent à la ligne plutôt que de déborder
-                        // (petits écrans, texte agrandi).
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceEvenly,
-                          crossAxisAlignment: WrapCrossAlignment.start,
-                          spacing: 6,
-                          runSpacing: 10,
-                          children: tools,
-                        ),
+                        // Toujours une seule rangée, pour laisser la place au
+                        // plateau : les outils rétrécissent sur un petit écran,
+                        // les libellés longs gardant la plus large part.
+                        child: _ToolRow(tools),
                       ),
                       if (widget.bottom != null)
                         Padding(
@@ -546,6 +542,34 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
       child: page,
     );
   }
+}
+
+/// Les outils sous le plateau, tous de la même taille.
+class _ToolRow extends StatelessWidget {
+  const _ToolRow(this.tools);
+
+  final List<ToolButton> tools;
+
+  static const _gap = 6.0;
+
+  static int _flex(ToolButton t) => math.max(7, t.label.length);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final room = box.maxWidth - _gap * (tools.length - 1);
+      final parts = tools.fold(0, (sum, t) => sum + _flex(t));
+      final size = math.min(56.0, room * 7 / parts);
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: _gap,
+        children: [
+          for (final t in tools) Flexible(flex: _flex(t), child: t.sized(size)),
+        ],
+      );
+    },
+  );
 }
 
 /// Hauteur minimale de l'écran de jeu : en dessous (paysage), la page défile
