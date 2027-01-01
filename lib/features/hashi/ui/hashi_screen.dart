@@ -1,16 +1,16 @@
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/hashi_engine.dart';
 import '../state/hashi_controller.dart';
+import 'hashi_effects.dart';
 
 class HashiScreen extends StatelessWidget {
   const HashiScreen({super.key, required this.session});
@@ -83,23 +83,8 @@ class _Board extends StatefulWidget {
 }
 
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_onTick);
-  Duration _last = Duration.zero;
-  bool _reduced = false;
-
-  /// Ponts affichés (0..2, fractionnaire pendant le tracé).
-  late final List<double> _shown = [for (final n in c.counts) n.toDouble()];
-
-  /// Remplissage vert de chaque île (0..1).
-  late final List<double> _glow = [
-    for (var i = 0; i < c.puzzle.islands.length; i++)
-      c.isSatisfied(i) ? 1.0 : 0.0,
-  ];
-  double _flash = 0;
-  int _seenRefusals = 0;
-
-  /// Progression de la célébration (0 : pas commencée, 1 : finie).
-  double _win = 0;
+  late final EffectsClock _clock = EffectsClock(this);
+  late final HashiEffects _fx;
 
   int? _selected;
   int? _dragFrom;
@@ -110,94 +95,26 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    // Instantané initial : aucune animation à l'ouverture ni à la reprise.
+    _fx = HashiEffects(c);
+    _clock.continuous = () => c.hint != null;
     c.addListener(_onChange);
-    _win = c.status == GameStatus.won ? 1 : 0;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced = MediaQuery.disableAnimationsOf(context);
-    if (_reduced) _settle();
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
   }
 
   @override
   void dispose() {
     c.removeListener(_onChange);
-    _ticker.dispose();
+    _clock.dispose();
     super.dispose();
   }
 
-  void _settle() {
-    for (var e = 0; e < _shown.length; e++) {
-      _shown[e] = c.counts[e].toDouble();
-    }
-    for (var i = 0; i < _glow.length; i++) {
-      _glow[i] = c.isSatisfied(i) ? 1.0 : 0.0;
-    }
-    _flash = 0;
-    if (c.status == GameStatus.won) _win = 1;
-  }
-
-  void _onChange() {
-    if (c.refusals != _seenRefusals) {
-      _seenRefusals = c.refusals;
-      _flash = _reduced ? 0 : 1;
-    }
-    if (c.status == GameStatus.won && _win == 0 && _reduced) _win = 1;
-    if (_reduced) {
-      _settle();
-      setState(() {});
-      return;
-    }
-    if (!_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
-    }
-    setState(() {});
-  }
-
-  void _onTick(Duration t) {
-    final dt = _last == Duration.zero
-        ? 0.016
-        : ((t - _last).inMicroseconds / 1e6).clamp(0.0, 0.05);
-    _last = t;
-    var busy = false;
-    // Un pont se trace en ~0,2 s, un trait à la fois.
-    final step = dt * 5;
-    for (var e = 0; e < _shown.length; e++) {
-      final target = c.counts[e].toDouble();
-      final diff = target - _shown[e];
-      if (diff.abs() <= step) {
-        _shown[e] = target;
-      } else {
-        _shown[e] += diff.sign * step;
-        busy = true;
-      }
-    }
-    for (var i = 0; i < _glow.length; i++) {
-      final target = c.isSatisfied(i) ? 1.0 : 0.0;
-      final diff = target - _glow[i];
-      if (diff.abs() <= dt * 5) {
-        _glow[i] = target;
-      } else {
-        _glow[i] += diff.sign * dt * 5;
-        busy = true;
-      }
-    }
-    if (_flash > 0) {
-      _flash = math.max(0, _flash - dt * 2.5);
-      busy = true;
-    }
-    if (c.status == GameStatus.won && _win < 1) {
-      _win = math.min(1, _win + dt / 1.0);
-      busy = true;
-    } else if (c.status == GameStatus.won) {
-      _win = 1;
-    }
-    if (!busy) _ticker.stop();
-    setState(() {});
-  }
+  void _onChange() => _fx.sync(c, _clock);
 
   // --- Gestes -------------------------------------------------------------
 
@@ -306,22 +223,19 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
             onPanUpdate: (d) => _panUpdate(d.localPosition),
             onPanEnd: (_) => _panEnd(),
             onPanCancel: _panEnd,
-            child: CustomPaint(
-              size: Size(box.maxWidth, box.maxWidth * p.height / p.width),
-              painter: _HashiPainter(
-                c: c,
-                shown: List.of(_shown),
-                glow: List.of(_glow),
-                flash: _flash,
-                win: _win,
-                selected: _selected,
-                dragFrom: _dragFrom,
-                dragPos: _dragPos,
-                scheme: scheme,
-                counts: List.of(c.counts),
-                degrees: c.degrees,
-                hinted: c.hint?.cells.toSet() ?? const <int>{},
-                refused: c.refusedEdge,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: Size(box.maxWidth, box.maxWidth * p.height / p.width),
+                painter: _HashiPainter(
+                  c: c,
+                  clock: _clock,
+                  fx: _fx,
+                  selected: _selected,
+                  dragFrom: _dragFrom,
+                  dragPos: _dragPos,
+                  scheme: scheme,
+                  repaint: Listenable.merge([c, _clock]),
+                ),
               ),
             ),
           );
@@ -333,34 +247,23 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
 
 class _HashiPainter extends CustomPainter {
   _HashiPainter({
+    required Listenable repaint,
     required this.c,
-    required this.shown,
-    required this.glow,
-    required this.flash,
-    required this.win,
+    required this.clock,
+    required this.fx,
     required this.selected,
     required this.dragFrom,
     required this.dragPos,
     required this.scheme,
-    required this.counts,
-    required this.degrees,
-    required this.hinted,
-    required this.refused,
-  });
+  }) : super(repaint: repaint);
 
   final HashiController c;
-  final List<double> shown;
-  final List<double> glow;
-  final double flash;
-  final double win;
+  final EffectsClock clock;
+  final HashiEffects fx;
   final int? selected;
   final int? dragFrom;
   final Offset? dragPos;
   final ColorScheme scheme;
-  final List<int> counts;
-  final List<int> degrees;
-  final Set<int> hinted;
-  final int? refused;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -370,6 +273,11 @@ class _HashiPainter extends CustomPainter {
         Offset((p.islands[i].x + 0.5) * cs, (p.islands[i].y + 0.5) * cs);
     final r = cs * 0.38;
     final lineW = math.max(2.0, cs * 0.07);
+    final degrees = c.degrees;
+    final win = fx.win(c, clock);
+    final flash = fx.flash(clock);
+    final hinted = c.hint?.cells.toSet() ?? const <int>{};
+    final hintAlpha = 0.35 + 0.15 * fx.breath(clock);
 
     // Pastilles discrètes aux nœuds de la grille.
     final dot = Paint()..color = scheme.outlineVariant.withValues(alpha: 0.6);
@@ -400,7 +308,7 @@ class _HashiPainter extends CustomPainter {
 
     // Ponts.
     for (var e = 0; e < p.edges.length; e++) {
-      final s = shown[e];
+      final s = fx.bridges[e].value(clock);
       if (s <= 0.001) continue;
       final ed = p.edges[e];
       final a = centre(ed.a), b = centre(ed.b);
@@ -433,8 +341,9 @@ class _HashiPainter extends CustomPainter {
     }
 
     // Refus : un trait rouge qui s'efface.
+    final refused = fx.flashEdge;
     if (flash > 0 && refused != null) {
-      final ed = p.edges[refused!];
+      final ed = p.edges[refused];
       canvas.drawLine(
         centre(ed.a),
         centre(ed.b),
@@ -461,7 +370,7 @@ class _HashiPainter extends CustomPainter {
     for (var i = 0; i < p.islands.length; i++) {
       final isl = p.islands[i];
       final o = centre(i);
-      final g = glow[i];
+      final g = fx.glows[i].value(clock);
       final excess = degrees[i] > isl.n;
       // Petite vague à la victoire, du coin haut-gauche vers le bas-droit.
       final phase = (win * 1.6 - (isl.x + isl.y) / (p.width + p.height)).clamp(
@@ -474,7 +383,7 @@ class _HashiPainter extends CustomPainter {
       final radius = r * pulse;
       final base = hinted.contains(i)
           ? Color.alphaBlend(
-              ZenColors.amber.withValues(alpha: 0.35),
+              ZenColors.amber.withValues(alpha: hintAlpha),
               scheme.surfaceContainerHigh,
             )
           : scheme.surfaceContainerHigh;
@@ -516,5 +425,9 @@ class _HashiPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HashiPainter old) => true;
+  bool shouldRepaint(_HashiPainter old) =>
+      old.selected != selected ||
+      old.dragFrom != dragFrom ||
+      old.dragPos != dragPos ||
+      old.scheme != scheme;
 }

@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
+import '../../../core/engine/game_controller.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
@@ -48,6 +49,7 @@ class _SnapGameState extends State<_SnapGame> {
   Widget build(BuildContext context) => GameScaffold(
     session: widget.session,
     controller: _c,
+    winDelay: const Duration(milliseconds: 1100),
     board: _Board(c: _c),
     progress: (_) => ProgressLine(
       label: '${_c.trail.length} / ${_c.size * _c.size} cases',
@@ -75,53 +77,64 @@ class _Board extends StatefulWidget {
 
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   final SnapTrailAnim _anim = SnapTrailAnim();
-  late final Ticker _ticker = createTicker(_onTick);
-  Duration _last = Duration.zero;
+  late final EffectsClock _clock = EffectsClock(this)
+    ..continuous = () => c.trail.length > 1 || !_anim.settled || c.hint != null;
+  late final SnapEffects _fx = SnapEffects(_clock);
+
+  /// Date (horloge maîtresse) du dernier pas de l'animation du trait.
+  double _last = 0;
+  bool _won = false;
 
   SnapController get c => widget.c;
 
   @override
   void initState() {
     super.initState();
-    c.addListener(_onChange);
     // Reprise : le trait est affiché d'emblée, sans se redéployer depuis 0.
-    _onChange(instant: true);
+    _anim.sync(c.trail, instant: true);
+    _won = c.status == GameStatus.won;
+    c.addListener(_onChange);
+    _clock.addListener(_step);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _anim.reduced = MediaQuery.disableAnimationsOf(context);
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
+    _anim.reduced = !_clock.enabled;
     if (_anim.reduced) {
-      _ticker.stop();
       _anim.sync(c.trail, instant: true);
+    } else {
+      _clock.wake();
     }
   }
 
-  void _onChange({bool instant = false}) {
-    _anim.sync(c.trail, instant: instant);
-    if (_anim.reduced) return;
-    // Le ticker ne tourne que s'il y a un trait à animer.
-    final need = c.trail.length > 1 || !_anim.settled;
-    if (need && !_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
+  void _onChange() {
+    _anim.sync(c.trail);
+    if (!_clock.enabled) return;
+    // Le ticker redémarre depuis l'horloge figée : pas de saut de temps.
+    if (!_clock.isAnimating) _last = _clock.now;
+    if (!_won && c.status == GameStatus.won) {
+      _won = true;
+      // La vague part quand le dernier pas est (presque) arrivé.
+      final at = _clock.after(0.2);
+      _fx.wonAt = at;
+      _clock.schedule(at + snapWaveSeconds + 0.1);
     }
+    _clock.wake();
   }
 
-  void _onTick(Duration t) {
-    final dt = _last == Duration.zero
-        ? 0.016
-        : (t - _last).inMicroseconds / 1e6;
-    _last = t;
-    _anim.step(dt.clamp(0.0, 0.05));
-    if (c.trail.length <= 1 && _anim.settled) _ticker.stop();
+  void _step() {
+    final now = _clock.now;
+    _anim.step(math.min(now - _last, EffectsClock.maxStep));
+    _last = now;
   }
 
   @override
   void dispose() {
     c.removeListener(_onChange);
-    _ticker.dispose();
+    _clock.removeListener(_step);
+    _clock.dispose();
     _anim.dispose();
     super.dispose();
   }
@@ -160,9 +173,17 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
             final cell = cellAt(d.localPosition);
             if (cell != null) c.start(cell);
           },
-          child: CustomPaint(
-            size: Size.square(box.maxWidth),
-            painter: _SnapPainter(c, _anim, Theme.of(context).colorScheme),
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size.square(box.maxWidth),
+              painter: _SnapPainter(
+                c,
+                _anim,
+                _clock,
+                _fx,
+                Theme.of(context).colorScheme,
+              ),
+            ),
           ),
         );
       },
@@ -171,11 +192,13 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
 }
 
 class _SnapPainter extends CustomPainter {
-  _SnapPainter(this.c, this.anim, this.scheme)
-    : super(repaint: Listenable.merge([c, anim]));
+  _SnapPainter(this.c, this.anim, this.clock, this.fx, this.scheme)
+    : super(repaint: Listenable.merge([c, anim, clock]));
 
   final SnapController c;
   final SnapTrailAnim anim;
+  final EffectsClock clock;
+  final SnapEffects fx;
   final ColorScheme scheme;
 
   @override
@@ -186,6 +209,9 @@ class _SnapPainter extends CustomPainter {
     Offset center(int i) => Offset((i % n + 0.5) * cs, (i ~/ n + 0.5) * cs);
     final hinted = c.hint?.cells.toSet() ?? const <int>{};
     final visited = c.trail.toSet();
+    // Indice qui respire ; vague de victoire le long du trait.
+    final hintAlpha = 0.34 + 0.3 * fx.hintBreath();
+    final wave = clock.phase(fx.wonAt, snapWaveSeconds);
 
     for (var i = 0; i < n * n; i++) {
       final rect = Rect.fromLTWH(
@@ -196,7 +222,9 @@ class _SnapPainter extends CustomPainter {
       ).deflate(cs * 0.05);
       var color = scheme.surfaceContainerHigh;
       if (visited.contains(i)) color = accent.withValues(alpha: 0.16);
-      if (hinted.contains(i)) color = ZenColors.amber.withValues(alpha: 0.5);
+      if (hinted.contains(i)) {
+        color = ZenColors.amber.withValues(alpha: hintAlpha);
+      }
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(cs * 0.24)),
         Paint()..color = color,
@@ -217,13 +245,16 @@ class _SnapPainter extends CustomPainter {
           final b = Offset.lerp(pts[i], pts[i + 1], (j + 1) / sub)!;
           final pos = i + (j + 0.5) / sub;
           final t = len <= 0 ? 0.0 : (pos / len).clamp(0.0, 1.0);
-          final glow = anim.reduced
+          final flow = anim.reduced
               ? 0.0
-              : SnapTrailAnim.pulse(anim.flow, pos, len);
+              : SnapTrailAnim.pulse(anim.flow, pos, len) * 0.55;
+          final win = wave < 1
+              ? SnapTrailAnim.pulse(wave, pos, len) * 0.9
+              : 0.0;
           base.color = Color.lerp(
             SnapTrailAnim.gradient(t),
             const Color(0xFFFFF3E6),
-            glow * 0.55,
+            math.max(flow, win),
           )!;
           canvas.drawLine(a, b, base);
         }
@@ -259,5 +290,9 @@ class _SnapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SnapPainter old) =>
-      old.c != c || old.anim != anim || old.scheme != scheme;
+      old.c != c ||
+      old.anim != anim ||
+      old.clock != clock ||
+      old.fx != fx ||
+      old.scheme != scheme;
 }

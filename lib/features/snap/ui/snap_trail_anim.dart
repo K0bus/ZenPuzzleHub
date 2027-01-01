@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import '../../../core/widgets/effects_clock.dart';
+
 /// État animé du serpentin : longueur affichée qui s'étend ou se rétracte en
 /// douceur, et phase d'un flux qui court du 1 vers la pointe du trait.
 ///
@@ -97,4 +99,26 @@ class SnapTrailAnim extends ChangeNotifier {
     final d = (pos - center) / 0.9;
     return math.exp(-d * d);
   }
+}
+
+/// Durée de la vague de lumière de victoire le long du trait (à garder sous
+/// le `winDelay` de l'écran).
+const snapWaveSeconds = 0.8;
+
+/// Période (en secondes) de la respiration de l'indice.
+const snapHintPeriod = 1.6;
+
+/// Dates des effets du plateau Snap, sur l'horloge maîtresse [clock].
+class SnapEffects {
+  SnapEffects(this.clock);
+
+  final EffectsClock clock;
+
+  /// Début de la vague de victoire (`null` : pas de victoire à animer).
+  double? wonAt;
+
+  /// Respiration (0..1) de l'indice ; 0,5 si les animations sont coupées.
+  double hintBreath() => clock.enabled
+      ? 0.5 + 0.5 * math.sin(clock.now * 2 * math.pi / snapHintPeriod)
+      : 0.5;
 }

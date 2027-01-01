@@ -198,33 +198,33 @@ class ArrowsView {
     Canvas canvas, {
     required Color dot,
     required Set<int> removed,
-    Map<int, double> leaving = const {},
+    double? Function(int id)? leaveOf,
     int? blocked,
     double shake = 0,
     Set<int> hinted = const {},
+    double hintPulse = 1,
+    double Function(int cell)? dotPulse,
     Color color = ZenColors.cream,
   }) {
     final n = puzzle.size;
     final relief = puzzle.relief;
     final ops = <_Op>[];
     if (relief) {
-      _addCubes(ops, dot);
+      _addCubes(ops, dot, dotPulse);
     } else {
       for (var i = 0; i < n * n; i++) {
         if (puzzle.heights[i] > 0) {
           final p = center(i);
+          final radius = cell * 0.06 * (1 + 0.9 * (dotPulse?.call(i) ?? 0));
           ops.add(
-            _Op(
-              -1,
-              (cv) => cv.drawCircle(p, cell * 0.06, Paint()..color = dot),
-            ),
+            _Op(-1, (cv) => cv.drawCircle(p, radius, Paint()..color = dot)),
           );
         }
       }
     }
     for (final a in puzzle.arrows) {
-      final t = leaving[a.id];
-      if (removed.contains(a.id) && t == null) continue;
+      final t = leaveOf?.call(a.id);
+      if (removed.contains(a.id) && (t == null || t >= 1)) continue;
       final len = a.cells.length - 1.0;
       var shift = 0.0;
       var opacity = 1.0;
@@ -235,7 +235,9 @@ class ArrowsView {
         shift = math.sin(shake * math.pi * 6) * 0.12 * (1 - shake);
       }
       var c = color;
-      if (hinted.contains(a.head)) c = ZenColors.amber;
+      if (hinted.contains(a.head)) {
+        c = Color.lerp(c, ZenColors.amber, 0.4 + 0.6 * hintPulse)!;
+      }
       if (blocked == a.id) c = ZenColors.error;
       _addArrow(
         ops,
@@ -322,7 +324,11 @@ class ArrowsView {
   static const _edgeColor = Color(0xFF4C4942);
 
   /// Les colonnes de cubes, une opération de dessin chacune.
-  void _addCubes(List<_Op> ops, Color dot) {
+  void _addCubes(
+    List<_Op> ops,
+    Color dot,
+    double Function(int cell)? dotPulse,
+  ) {
     final n = puzzle.size;
     final cells = [
       for (var i = 0; i < n * n; i++)
@@ -389,7 +395,8 @@ class ArrowsView {
           )!,
       );
       canvas.drawPath(top, edge);
-      canvas.drawCircle(_at3(r, c, h), cell * 0.07, Paint()..color = dot);
+      final radius = cell * 0.07 * (1 + 0.9 * (dotPulse?.call(i) ?? 0));
+      canvas.drawCircle(_at3(r, c, h), radius, Paint()..color = dot);
     }
 
     for (final i in cells) {
