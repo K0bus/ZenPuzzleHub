@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/engine/difficulty.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/seed/prng.dart';
@@ -133,40 +135,111 @@ abstract final class FloodEngine {
   /// Solution approchante : à chaque coup, la couleur qui agrandit le plus la
   /// zone, en regardant deux coups à l'avance. Déterministe (égalités :
   /// couleur la plus petite). Une solution valide, pas forcément optimale.
+  ///
+  /// On ne repeint rien : la zone ne fait que grandir, il suffit de suivre ses
+  /// cases et de compter celles que chaque couleur lui ajouterait.
   static List<int> solve(List<int> start, int size, int colors) {
-    final cells = List<int>.of(start);
+    final total = start.length;
+    final cells = Uint8List.fromList(start);
+    final near = _neighbors(size);
+    // Zone courante, zone essayée, et copie jetable pour le second coup.
+    var zone = _Zone(total)..add(0);
+    var tried = _Zone(total);
+    final beyond = _Zone(total);
+    final gains = Int32List(colors);
+    zone.spread(cells, near, cells[0]);
+    var color = cells[0];
     final moves = <int>[];
-    while (!isUniform(cells)) {
+    while (zone.length < total) {
       var best = -1;
       var bestScore = -1;
       for (var c = 0; c < colors; c++) {
-        if (c == cells[0]) continue;
-        final a = List<int>.of(cells);
-        flood(a, size, c);
-        final gain = region(a, size).length;
-        if (gain == region(cells, size).length) continue; // aucune voisine
+        if (c == color) continue;
+        tried
+          ..copy(zone)
+          ..spread(cells, near, c);
+        final gain = tried.length;
+        if (gain == zone.length) continue; // aucune voisine
         var score = gain * 1000;
-        if (isUniform(a)) {
+        if (gain == total) {
           score = 1 << 30;
         } else {
+          // Second coup : chaque groupe voisin compte pour sa couleur.
+          gains.fillRange(0, colors, 0);
+          beyond.copy(tried);
           var second = 0;
-          for (var d = 0; d < colors; d++) {
-            if (d == a[0]) continue;
-            final b = List<int>.of(a);
-            flood(b, size, d);
-            final g = region(b, size).length;
-            if (g > second) second = g;
+          for (var h = 0; h < gain; h++) {
+            final i = tried.cells[h];
+            for (var k = 4 * i; k < 4 * i + 4; k++) {
+              final j = near[k];
+              if (j < 0 || beyond.has[j] != 0) continue;
+              final d = cells[j];
+              final before = beyond.length;
+              beyond
+                ..add(j)
+                ..spread(cells, near, d, from: before);
+              final g = gains[d] += beyond.length - before;
+              if (g > second) second = g;
+            }
           }
-          score += second;
+          score += gain + second;
         }
         if (score > bestScore) {
           bestScore = score;
           best = c;
         }
       }
-      flood(cells, size, best);
+      tried
+        ..copy(zone)
+        ..spread(cells, near, best);
+      (zone, tried) = (tried, zone);
+      color = best;
       moves.add(best);
     }
     return moves;
+  }
+
+  /// Quatre voisines par case (-1 : hors de la grille).
+  static Int16List _neighbors(int size) {
+    final out = Int16List(4 * size * size)..fillRange(0, 4 * size * size, -1);
+    for (var i = 0; i < size * size; i++) {
+      final c = i % size;
+      if (i >= size) out[4 * i] = i - size;
+      if (i < size * (size - 1)) out[4 * i + 1] = i + size;
+      if (c > 0) out[4 * i + 2] = i - 1;
+      if (c < size - 1) out[4 * i + 3] = i + 1;
+    }
+    return out;
+  }
+}
+
+/// Un ensemble de cases qui ne fait que grandir.
+class _Zone {
+  _Zone(int total) : cells = Int16List(total), has = Uint8List(total);
+
+  final Int16List cells;
+  final Uint8List has;
+  int length = 0;
+
+  void add(int i) {
+    has[i] = 1;
+    cells[length++] = i;
+  }
+
+  void copy(_Zone o) {
+    cells.setRange(0, o.length, o.cells);
+    has.setAll(0, o.has);
+    length = o.length;
+  }
+
+  /// Ajoute les cases de [color] reliées à celles rangées depuis [from].
+  void spread(Uint8List grid, Int16List near, int color, {int from = 0}) {
+    for (var h = from; h < length; h++) {
+      final i = cells[h];
+      for (var k = 4 * i; k < 4 * i + 4; k++) {
+        final j = near[k];
+        if (j >= 0 && has[j] == 0 && grid[j] == color) add(j);
+      }
+    }
   }
 }

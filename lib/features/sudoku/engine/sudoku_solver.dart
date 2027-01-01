@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/seed/prng.dart';
 import 'sudoku_rules.dart';
 
@@ -10,6 +12,26 @@ class SudokuSolver {
   final SudokuSpec spec;
   final List<List<int>> peers;
   final int _full;
+
+  /// Chiffres déjà posés par unité : lignes, colonnes, zones, puis les deux
+  /// diagonales.
+  late final Uint16List _used = Uint16List(3 * spec.size + 2);
+  final List<int> _empty = [];
+
+  /// Cases vues seulement par un saut de cavalier (hors de toute unité).
+  late final List<List<int>> _jumps = [
+    for (var i = 0; i < spec.cellCount; i++)
+      if (spec.antiKnight)
+        [
+          for (final p in peers[i])
+            if (p ~/ spec.size != i ~/ spec.size &&
+                p % spec.size != i % spec.size &&
+                spec.regions[p] != spec.regions[i])
+              p,
+        ]
+      else
+        const [],
+  ];
 
   int _count = 0;
   int _nodes = 0;
@@ -45,8 +67,52 @@ class SudokuSolver {
     _aborted = false;
     _rng = rng;
     _out = out;
-    _search(List<int>.of(grid));
+    final g = List<int>.of(grid);
+    _load(g);
+    _search(g);
     return _aborted ? -1 : _count;
+  }
+
+  /// Prépare les masques de la grille et la liste de ses cases vides.
+  void _load(List<int> g) {
+    _used.fillRange(0, _used.length, 0);
+    _empty.clear();
+    for (var i = 0; i < g.length; i++) {
+      if (g[i] == 0) {
+        _empty.add(i);
+      } else {
+        _toggle(i, 1 << (g[i] - 1), on: true);
+      }
+    }
+  }
+
+  /// Ajoute (ou retire) le chiffre [bit] de toutes les unités de [cell].
+  void _toggle(int cell, int bit, {required bool on}) {
+    final n = spec.size;
+    final r = cell ~/ n, c = cell % n;
+    void unit(int u) => on ? _used[u] |= bit : _used[u] &= ~bit;
+    unit(r);
+    unit(n + c);
+    unit(2 * n + spec.regions[cell]);
+    if (spec.diagonals) {
+      if (r == c) unit(3 * n);
+      if (r + c == n - 1) unit(3 * n + 1);
+    }
+  }
+
+  /// Comme [candidates], lu dans les masques au lieu de relire les cases.
+  int _open(List<int> g, int cell) {
+    final n = spec.size;
+    final r = cell ~/ n, c = cell % n;
+    var used = _used[r] | _used[n + c] | _used[2 * n + spec.regions[cell]];
+    if (spec.diagonals) {
+      if (r == c) used |= _used[3 * n];
+      if (r + c == n - 1) used |= _used[3 * n + 1];
+    }
+    for (final p in _jumps[cell]) {
+      if (g[p] != 0) used |= 1 << (g[p] - 1);
+    }
+    return _full & ~used;
   }
 
   /// Renvoie vrai pour interrompre la recherche.
@@ -58,11 +124,11 @@ class SudokuSolver {
     var best = -1;
     var bestMask = 0;
     var bestCount = 99;
-    for (var i = 0; i < g.length; i++) {
+    for (final i in _empty) {
       if (g[i] != 0) continue;
-      final m = candidates(g, i);
+      final m = _open(g, i);
+      if (m == 0) return false;
       final c = _popCount(m);
-      if (c == 0) return false;
       if (c < bestCount) {
         best = i;
         bestMask = m;
@@ -81,13 +147,14 @@ class SudokuSolver {
     ];
     _rng?.shuffle(digits);
     for (final d in digits) {
+      final bit = 1 << (d - 1);
       g[best] = d;
-      if (_search(g)) {
-        g[best] = 0;
-        return true;
-      }
+      _toggle(best, bit, on: true);
+      final stop = _search(g);
+      _toggle(best, bit, on: false);
+      g[best] = 0;
+      if (stop) return true;
     }
-    g[best] = 0;
     return false;
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/engine/difficulty.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/seed/prng.dart';
@@ -170,7 +172,8 @@ class BinaryRules {
   /// du jour reste le même pour tous) ; au-delà, on répond [limit], c'est-à-dire
   /// « grille jugée ambiguë ».
   int countSolutions(List<int> start, {int limit = 2, int? maxNodes}) {
-    final g = List<int>.of(start);
+    final g = _SearchGrid(this, start);
+    final cells = g.cells;
     var count = 0;
     var nodes = 0;
     void rec() {
@@ -180,31 +183,123 @@ class BinaryRules {
         return;
       }
       var best = -1;
-      var bestCands = const <int>[];
-      for (var i = 0; i < g.length; i++) {
-        if (g[i] != 0) continue;
-        final cands = candidates(g, i);
-        if (cands.isEmpty) return;
-        if (best == -1 || cands.length < bestCands.length) {
+      var bestCands = 0;
+      for (var i = 0; i < cells.length; i++) {
+        if (cells[i] != 0) continue;
+        final cands = g.candidates(i);
+        if (cands == 0) return;
+        if (best == -1 || (cands != 3 && bestCands == 3)) {
           best = i;
           bestCands = cands;
-          if (cands.length == 1) break;
+          if (cands != 3) break;
         }
       }
       if (best == -1) {
         count++;
         return;
       }
-      for (final v in bestCands) {
-        g[best] = v;
+      for (var v = sun; v <= moon; v++) {
+        if (bestCands & v == 0) continue;
+        g.set(best, v);
         rec();
+        g.clear(best);
         if (count >= limit) break;
       }
-      g[best] = 0;
     }
 
     rec();
     return count;
+  }
+}
+
+/// Grille de recherche : mêmes règles que [BinaryRules.canPlace], mais chaque
+/// ligne et colonne est tenue à jour dans un masque de bits par symbole, pour
+/// répondre sans la relire (la génération pose la question des milliers de
+/// fois).
+class _SearchGrid {
+  _SearchGrid(this.rules, List<int> start)
+    : size = rules.size,
+      cells = Uint8List(start.length),
+      _masks = Uint16List(4 * rules.size) {
+    for (var i = 0; i < start.length; i++) {
+      if (start[i] != 0) set(i, start[i]);
+    }
+  }
+
+  final BinaryRules rules;
+  final int size;
+  final Uint8List cells;
+
+  /// Masques, par file (lignes puis colonnes) : deux par file, un par symbole.
+  final Uint16List _masks;
+
+  /// Pose [v] dans la case vide [i].
+  void set(int i, int v) {
+    final r = i ~/ size, c = i % size;
+    cells[i] = v;
+    _masks[2 * r + v - 1] |= 1 << c;
+    _masks[2 * (size + c) + v - 1] |= 1 << r;
+  }
+
+  /// Vide la case [i].
+  void clear(int i) {
+    final r = i ~/ size, c = i % size, v = cells[i];
+    cells[i] = 0;
+    _masks[2 * r + v - 1] &= ~(1 << c);
+    _masks[2 * (size + c) + v - 1] &= ~(1 << r);
+  }
+
+  /// Symboles possibles dans la case vide [i] : bit 1 soleil, bit 2 lune.
+  int candidates(int i) {
+    final r = i ~/ size, c = i % size;
+    return (_fits(i, r, c, sun) ? sun : 0) | (_fits(i, r, c, moon) ? moon : 0);
+  }
+
+  bool _fits(int i, int r, int c, int v) =>
+      _lineFits(0, r, c, v) &&
+      _lineFits(size, c, r, v) &&
+      (c == 0 || _signFits(rules.hSigns[r * (size - 1) + c - 1], i - 1, v)) &&
+      (c == size - 1 ||
+          _signFits(rules.hSigns[r * (size - 1) + c], i + 1, v)) &&
+      (r == 0 || _signFits(rules.vSigns[i - size], i - size, v)) &&
+      (r == size - 1 || _signFits(rules.vSigns[i], i + size, v));
+
+  /// Règles de la file [first] + [k] avec [v] en [pos] : pas trois pareils à la
+  /// suite, pas trop de [v], pas deux files pleines identiques.
+  bool _lineFits(int first, int k, int pos, int v) {
+    final at = 2 * (first + k);
+    final mine = _masks[at + v - 1] | 1 << pos;
+    // Il n'y avait pas de suite de trois sans ce symbole : inutile de regarder
+    // ailleurs que juste autour.
+    final near = mine << 2 >> pos & 31;
+    if (near & 7 == 7 || near & 14 == 14 || near & 28 == 28) return false;
+    if (_bitCount(mine) > rules.half) return false;
+    final full = (1 << size) - 1;
+    final other = _masks[at + 2 - v];
+    if (mine | other != full) return true;
+    for (var o = 0; o < size; o++) {
+      if (o == k) continue;
+      final line = 2 * (first + o);
+      if (_masks[line + v - 1] == mine && _masks[line + 2 - v] == other) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _signFits(int sign, int neighbor, int v) {
+    final other = cells[neighbor];
+    if (sign == 0 || other == 0) return true;
+    return sign == signSame ? other == v : other != v;
+  }
+
+  static int _bitCount(int mask) {
+    var left = mask, n = 0;
+    while (left != 0) {
+      left &= left - 1;
+      n++;
+    }
+    return n;
   }
 }
 
@@ -307,35 +402,39 @@ abstract final class BinaryEngine {
   static List<int> _randomSolution(BinaryRules rules, Prng rng) {
     final n = rules.size;
     while (true) {
-      final g = List<int>.filled(n * n, 0);
+      final g = _SearchGrid(rules, List<int>.filled(n * n, 0));
       var budget = 4000;
       bool rec() {
         if (--budget < 0) return false;
         var best = -1;
-        var bestCands = <int>[];
+        var bestCands = 0;
         final order = rng.shuffled(List.generate(n * n, (i) => i));
         for (final i in order) {
-          if (g[i] != 0) continue;
-          final cands = rules.candidates(g, i);
-          if (cands.isEmpty) return false;
-          if (best == -1 || cands.length < bestCands.length) {
+          if (g.cells[i] != 0) continue;
+          final cands = g.candidates(i);
+          if (cands == 0) return false;
+          if (best == -1 || (cands != 3 && bestCands == 3)) {
             best = i;
             bestCands = cands;
           }
-          if (cands.length == 1) break;
+          if (cands != 3) break;
         }
         if (best == -1) return true;
-        rng.shuffle(bestCands);
-        for (final v in bestCands) {
-          g[best] = v;
+        final values = [
+          for (var v = sun; v <= moon; v++)
+            if (bestCands & v != 0) v,
+        ];
+        rng.shuffle(values);
+        for (final v in values) {
+          g.set(best, v);
           if (rec()) return true;
+          g.clear(best);
           if (budget < 0) break;
         }
-        g[best] = 0;
         return false;
       }
 
-      if (rec()) return g;
+      if (rec()) return List<int>.of(g.cells);
     }
   }
 }
