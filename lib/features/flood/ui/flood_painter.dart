@@ -78,6 +78,8 @@ class FloodBoardPainter extends CustomPainter {
     required this.time,
     required this.won,
     required this.shapes,
+    required this.region,
+    required this.anchor,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
@@ -90,6 +92,10 @@ class FloodBoardPainter extends CustomPainter {
   final double Function() time;
   final bool won;
   final bool shapes;
+
+  /// Cases de la zone du coin (contour) et couleur du repère d'angle.
+  final Set<int> region;
+  final Color anchor;
 
   static double _ease(double x) {
     final t = x.clamp(0.0, 1.0);
@@ -134,6 +140,60 @@ class FloodBoardPainter extends CustomPainter {
         paintFloodShape(canvas, cells[i], rect.center, cs * 0.18, ink);
       }
     }
+    if (!won) _paintAnchor(canvas, cs);
+  }
+
+  bool _outside(int r, int c) {
+    if (r < 0 || c < 0 || r >= size || c >= size) return true;
+    return !region.contains(r * size + c);
+  }
+
+  /// Contour de la zone qui absorbe les couleurs + repère sur son angle.
+  void _paintAnchor(Canvas canvas, double cs) {
+    final edge = Path();
+    for (final i in region) {
+      final r = i ~/ size, c = i % size;
+      final x = c * cs, y = r * cs;
+      if (_outside(r - 1, c)) {
+        edge.moveTo(x, y);
+        edge.lineTo(x + cs, y);
+      }
+      if (_outside(r + 1, c)) {
+        edge.moveTo(x, y + cs);
+        edge.lineTo(x + cs, y + cs);
+      }
+      if (_outside(r, c - 1)) {
+        edge.moveTo(x, y);
+        edge.lineTo(x, y + cs);
+      }
+      if (_outside(r, c + 1)) {
+        edge.moveTo(x + cs, y);
+        edge.lineTo(x + cs, y + cs);
+      }
+    }
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = cs * 0.07
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(edge, line..color = anchor.withValues(alpha: 0.85));
+    // Repère du coin : anneau clair cerclé de sombre, lisible sur toute teinte.
+    final c0 = Offset(cs / 2, cs / 2);
+    canvas.drawCircle(
+      c0,
+      cs * 0.2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cs * 0.13
+        ..color = const Color(0xFF1C1C21).withValues(alpha: 0.55),
+    );
+    canvas.drawCircle(
+      c0,
+      cs * 0.2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cs * 0.07
+        ..color = anchor,
+    );
   }
 
   @override
