@@ -125,6 +125,7 @@ class ColorSortPainter extends CustomPainter {
     );
     final outline = scheme.onSurfaceVariant.withValues(alpha: 0.55);
     final empty = scheme.surfaceContainerHighest.withValues(alpha: 0.4);
+    final fill = Paint();
     final offsets = <double>[];
     final liquidTop = <double>[];
 
@@ -140,7 +141,7 @@ class ColorSortPainter extends CustomPainter {
       final o = lay.top(i);
       final rect = Rect.fromLTWH(o.dx - w / 2, o.dy + dy, w, lay.height);
       final shape = tubeRRect.toRRect(rect);
-      canvas.drawRRect(shape, Paint()..color = empty);
+      canvas.drawRRect(shape, fill..color = empty);
 
       // Couches : celles qui partent ou arrivent sont partielles.
       final segs = <(int, double)>[for (final c in tube) (c, 1.0)];
@@ -182,7 +183,7 @@ class ColorSortPainter extends CustomPainter {
         final h = amount * lay.unit;
         canvas.drawRect(
           Rect.fromLTRB(inner.left, y - h - 0.5, inner.right, y),
-          Paint()..color = colorSortPalette[c % colorSortPalette.length],
+          fill..color = colorSortPalette[c % colorSortPalette.length],
         );
         y -= h;
       }
