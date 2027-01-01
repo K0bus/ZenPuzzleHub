@@ -2,6 +2,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/engine/game_controller.dart';
+import '../../../core/widgets/effects_clock.dart';
+import '../state/flood_controller.dart';
+
 /// Palette douce mais bien distincte (aussi par la luminosité).
 const floodColors = [
   Color(0xFFE57B7B), // corail
@@ -69,33 +73,38 @@ void paintFloodShape(Canvas canvas, int color, Offset c, double r, Paint p) {
   }
 }
 
+/// Dates d'effets du plateau Inondation (lues par le peintre à chaque image).
+class FloodEffects {
+  /// Date (horloge maîtresse) du dernier changement de la grille ; `null` :
+  /// aucune animation (instantané initial).
+  double? moveAt;
+}
+
 class FloodBoardPainter extends CustomPainter {
   FloodBoardPainter({
-    required this.size,
-    required this.cells,
-    required this.previous,
-    required this.wave,
-    required this.time,
-    required this.won,
+    required this.c,
+    required this.clock,
+    required this.fx,
     required this.shapes,
-    required this.region,
     required this.anchor,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
-  final int size;
-  final List<int> cells;
-  final List<int>? previous;
-  final List<int>? wave;
-
-  /// Secondes écoulées depuis le dernier changement de la grille.
-  final double Function() time;
-  final bool won;
+  final FloodController c;
+  final EffectsClock clock;
+  final FloodEffects fx;
   final bool shapes;
 
-  /// Cases de la zone du coin (contour) et couleur du repère d'angle.
-  final Set<int> region;
+  /// Couleur du repère d'angle et du contour de la zone.
   final Color anchor;
+
+  /// Secondes écoulées depuis le dernier changement de la grille (très grand
+  /// sans effet ou en mode réduit : tout est dans l'état final).
+  double get _time {
+    final at = fx.moveAt;
+    if (at == null || !clock.enabled) return 1e9;
+    return clock.now - at;
+  }
 
   static double _ease(double x) {
     final t = x.clamp(0.0, 1.0);
@@ -104,16 +113,19 @@ class FloodBoardPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size box) {
+    final size = c.size;
+    final cells = c.cells;
+    final won = c.status == GameStatus.won;
     final cs = box.width / size;
-    final t = time();
-    final w = wave;
-    final prev = previous;
+    final t = _time;
+    final w = c.wave;
+    final prev = c.previous;
     final maxDist = w == null ? 0 : w.fold<int>(0, math.max);
     final step = maxDist == 0 ? 0.0 : floodWaveSpan / maxDist;
     final ink = Paint()..color = const Color(0x8C1C1C21);
     final fill = Paint();
     for (var i = 0; i < cells.length; i++) {
-      final r = i ~/ size, c = i % size;
+      final r = i ~/ size, col = i % size;
       var color = floodColors[cells[i]];
       if (prev != null && prev[i] != cells[i]) {
         final delay = w == null || w[i] < 0 ? 0.0 : w[i] * step;
@@ -125,9 +137,9 @@ class FloodBoardPainter extends CustomPainter {
       }
       var gap = cs * 0.07;
       if (won) {
-        gap *= 1 - _ease((t - floodWinStart - (r + c) * 0.035) / 0.5);
+        gap *= 1 - _ease((t - floodWinStart - (r + col) * 0.035) / 0.5);
       }
-      final rect = Rect.fromLTWH(c * cs, r * cs, cs, cs).deflate(gap);
+      final rect = Rect.fromLTWH(col * cs, r * cs, cs, cs).deflate(gap);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           rect,
@@ -141,33 +153,33 @@ class FloodBoardPainter extends CustomPainter {
         paintFloodShape(canvas, cells[i], rect.center, cs * 0.18, ink);
       }
     }
-    if (!won) _paintAnchor(canvas, cs);
+    if (!won) _paintAnchor(canvas, cs, size);
   }
 
-  bool _outside(int r, int c) {
-    if (r < 0 || c < 0 || r >= size || c >= size) return true;
-    return !region.contains(r * size + c);
+  bool _outside(int r, int col, int size) {
+    if (r < 0 || col < 0 || r >= size || col >= size) return true;
+    return !c.region.contains(r * size + col);
   }
 
   /// Contour de la zone qui absorbe les couleurs + repère sur son angle.
-  void _paintAnchor(Canvas canvas, double cs) {
+  void _paintAnchor(Canvas canvas, double cs, int size) {
     final edge = Path();
-    for (final i in region) {
-      final r = i ~/ size, c = i % size;
-      final x = c * cs, y = r * cs;
-      if (_outside(r - 1, c)) {
+    for (final i in c.region) {
+      final r = i ~/ size, col = i % size;
+      final x = col * cs, y = r * cs;
+      if (_outside(r - 1, col, size)) {
         edge.moveTo(x, y);
         edge.lineTo(x + cs, y);
       }
-      if (_outside(r + 1, c)) {
+      if (_outside(r + 1, col, size)) {
         edge.moveTo(x, y + cs);
         edge.lineTo(x + cs, y + cs);
       }
-      if (_outside(r, c - 1)) {
+      if (_outside(r, col - 1, size)) {
         edge.moveTo(x, y);
         edge.lineTo(x, y + cs);
       }
-      if (_outside(r, c + 1)) {
+      if (_outside(r, col + 1, size)) {
         edge.moveTo(x + cs, y);
         edge.lineTo(x + cs, y + cs);
       }

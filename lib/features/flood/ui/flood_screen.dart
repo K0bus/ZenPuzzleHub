@@ -6,6 +6,7 @@ import '../../../core/engine/game_session.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/storage/prefs_store.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/puzzle_loader.dart';
@@ -126,31 +127,27 @@ class _Board extends StatefulWidget {
 
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   // Courte tant que la partie continue (la vague dure ~0,5 s), longue pour la
-  // victoire (vague de gaps ~2 s).
-  static const _moveDuration = Duration(milliseconds: 600);
-  static const _winDuration = Duration(milliseconds: 2600);
+  // victoire (vague de gaps ~2 s). L'annulation n'a besoin que d'un fondu.
+  static const _moveSeconds = 0.6;
+  static const _winSeconds = 2.6;
 
-  late final AnimationController _anim = AnimationController(
-    vsync: this,
-    duration: _moveDuration,
-  );
+  late final EffectsClock _clock = EffectsClock(this);
+  final FloodEffects _fx = FloodEffects();
   int _seen = 0;
-  bool _reduced = false;
 
   FloodController get _c => widget.c;
 
   @override
   void initState() {
     super.initState();
+    // Instantané initial : aucune animation à l'ouverture.
     _seen = _c.revision;
-    _anim.value = 1;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced = MediaQuery.disableAnimationsOf(context);
-    if (_reduced) _anim.value = 1;
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
   }
 
   @override
@@ -158,21 +155,15 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (_seen != _c.revision) {
       _seen = _c.revision;
-      if (_reduced) {
-        _anim.value = 1;
-      } else {
-        // L'annulation n'a besoin que d'un court fondu.
-        _anim.duration = _c.status == GameStatus.won
-            ? _winDuration
-            : _moveDuration;
-        _anim.forward(from: 0);
-      }
+      final seconds = _c.status == GameStatus.won ? _winSeconds : _moveSeconds;
+      _fx.moveAt = _clock.now;
+      _clock.schedule(_clock.now + seconds);
     }
   }
 
   @override
   void dispose() {
-    _anim.dispose();
+    _clock.dispose();
     super.dispose();
   }
 
@@ -182,16 +173,12 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     child: RepaintBoundary(
       child: CustomPaint(
         painter: FloodBoardPainter(
-          size: _c.size,
-          cells: _c.cells,
-          previous: _c.previous,
-          wave: _c.wave,
-          time: () => _anim.value * _anim.duration!.inMilliseconds / 1000,
-          won: _c.status == GameStatus.won,
+          c: _c,
+          clock: _clock,
+          fx: _fx,
           shapes: widget.shapes,
-          region: FloodEngine.region(_c.cells, _c.size).toSet(),
           anchor: Theme.of(context).colorScheme.onSurface,
-          repaint: _anim,
+          repaint: Listenable.merge([_c, _clock]),
         ),
       ),
     ),

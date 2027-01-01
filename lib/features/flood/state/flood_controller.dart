@@ -30,6 +30,9 @@ class FloodController extends GameController {
   /// Incrémenté à chaque changement de la grille (déclenche l'animation).
   int revision = 0;
 
+  /// Cases de la zone du coin (mise en cache, recalculée à chaque changement).
+  Set<int> region = const {};
+
   /// Taille de la zone du coin.
   int regionSize = 1;
 
@@ -39,7 +42,10 @@ class FloodController extends GameController {
   bool get canUndo => !isOver && history.isNotEmpty;
   int get currentColor => cells[0];
 
-  void _recount() => regionSize = FloodEngine.region(cells, size).length;
+  void _recount() {
+    region = FloodEngine.region(cells, size).toSet();
+    regionSize = region.length;
+  }
 
   void play(int color) {
     if (isOver || color == cells[0] || color < 0 || color >= puzzle.colors) {

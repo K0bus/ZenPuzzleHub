@@ -73,9 +73,12 @@ void main() {
     final c = FloodController(p);
     c.play(p.solution.first);
     expect(c.moves, 1);
+    expect(c.region, FloodEngine.region(c.cells, c.size).toSet());
+    expect(c.regionSize, c.region.length);
     c.undo();
     expect(c.moves, 0);
     expect(c.cells, p.cells);
+    expect(c.region, FloodEngine.region(c.cells, c.size).toSet());
     for (final m in p.solution) {
       c.play(m);
     }

@@ -4,51 +4,32 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../engine/pipes_engine.dart';
+import '../state/pipes_controller.dart';
 import '../state/pipes_flow.dart';
-
-/// Durée de la vague de lumière de victoire, à garder sous le `winDelay`.
-const pipesWaveSeconds = 1.0;
-
-/// Vague de victoire : rang de chaque tuile du chemin (source = 0) et instant
-/// de départ, en secondes.
-typedef PipesWave = ({Map<int, int> index, double start});
+import 'pipes_effects.dart';
 
 /// Dessine tout le plateau en un seul passage, à plat : tuyaux pâles de
 /// largeur constante, liquide uni qui épouse exactement le tuyau, et vague de
 /// lumière sur le chemin gagnant. Aucun fond de case.
 class PipesBoardPainter extends CustomPainter {
   PipesBoardPainter({
-    required this.size,
-    required this.masks,
+    required this.c,
+    required this.fx,
     required this.flow,
-    required this.checkpoints,
-    required this.hinted,
-    required this.sourceRow,
-    required this.sinkRow,
-    required this.turnStart,
-    required this.time,
-    required this.wave,
     required this.scheme,
-    super.repaint,
-  });
+  }) : super(repaint: Listenable.merge([c, fx.clock]));
 
-  final int size;
-  final List<int> masks;
+  /// Masques, indice et étapes : relus à chaque image.
+  final PipesController c;
+
+  /// Dates des effets (rotation des tuiles, vague de victoire).
+  final PipesEffects fx;
   final PipesFlowModel flow;
-  final Set<int> checkpoints;
-  final Set<int> hinted;
-  final int sourceRow;
-  final int sinkRow;
-
-  /// Instant du dernier quart de tour de chaque tuile.
-  final List<double> turnStart;
-
-  /// Horloge de l'animation, en secondes (lue au moment de peindre).
-  final double Function() time;
-
-  /// Vague de victoire en cours, ou `null`.
-  final PipesWave? Function() wave;
   final ColorScheme scheme;
+
+  int get size => c.size;
+  int get sourceRow => c.puzzle.sourceRow;
+  int get sinkRow => c.puzzle.sinkRow;
 
   static const _width = 0.34;
   // Léger débord sur les côtés raccordés : pas de couture entre les tuiles.
@@ -67,8 +48,9 @@ class PipesBoardPainter extends CustomPainter {
   late double _cs;
   late double _pw;
   late Offset _center;
-  late double _t;
-  PipesWave? _wave;
+  late List<int> _masks;
+  List<int>? _hinted;
+  Map<int, int>? _wave;
 
   @override
   void paint(Canvas canvas, Size box) {
@@ -76,8 +58,9 @@ class PipesBoardPainter extends CustomPainter {
     _cs = box.width / (n + 1);
     _pw = _cs * _width;
     _center = Offset(_cs / 2, _cs / 2);
-    _t = time();
-    _wave = wave();
+    _masks = c.masks;
+    _hinted = c.hint?.cells;
+    _wave = fx.waveIndex;
 
     for (final pass in const [0, 1]) {
       for (var i = 0; i < n * n; i++) {
@@ -89,7 +72,7 @@ class PipesBoardPainter extends CustomPainter {
       }
     }
     _drawStubs(canvas);
-    for (final i in checkpoints) {
+    for (final i in fx.checkpoints) {
       canvas.save();
       canvas.translate(_cs / 2 + (i % n) * _cs, (i ~/ n) * _cs);
       _drawCheckpoint(canvas, i);
@@ -99,7 +82,7 @@ class PipesBoardPainter extends CustomPainter {
 
   /// Quart de tour animé : le tuyau arrive depuis 90° en arrière.
   void _rotate(Canvas canvas, int i) {
-    final k = ((_t - turnStart[i]) / 0.18).clamp(0.0, 1.0);
+    final k = fx.clock.phase(fx.turnAt[i], pipesTurnSeconds);
     if (k >= 1) return;
     canvas.translate(_center.dx, _center.dy);
     canvas.rotate(-math.pi / 2 * (1 - Curves.easeOutCubic.transform(k)));
@@ -116,7 +99,7 @@ class PipesBoardPainter extends CustomPainter {
   /// Le côté [d] de la tuile [i] débouche-t-il sur un autre tuyau ?
   bool _linked(int i, int d) {
     final j = PipesEngine.neighbor(size, i, d);
-    if (j >= 0) return masks[j] & Dir.opposite(d) != 0;
+    if (j >= 0) return _masks[j] & Dir.opposite(d) != 0;
     return (i == sourceRow * size && d == Dir.w) ||
         (i == flow.sinkCell && d == Dir.e);
   }
@@ -131,8 +114,8 @@ class PipesBoardPainter extends CustomPainter {
   Offset _along(int d, double len) => _center + _unit(d) * len;
 
   void _drawPipe(Canvas canvas, int i) {
-    final mask = masks[i];
-    final color = hinted.contains(i) ? _hint : _empty;
+    final mask = _masks[i];
+    final color = (_hinted?.contains(i) ?? false) ? _hint : _empty;
     final half = _cs / 2;
     for (final d in Dir.all) {
       if (mask & d == 0) continue;
@@ -148,9 +131,9 @@ class PipesBoardPainter extends CustomPainter {
   Color _liquid(double dist) {
     final w = _wave;
     if (w == null) return ZenColors.jade;
-    final total = PipesFlowModel.stubLength * 2 + w.index.length;
+    final total = PipesFlowModel.stubLength * 2 + w.length;
     const reach = 3.5;
-    final p = ((_t - w.start) / pipesWaveSeconds).clamp(0.0, 1.0);
+    final p = fx.clock.phase(fx.wonAt, pipesWaveSeconds);
     final front = Curves.easeInOut.transform(p) * (total + 2 * reach) - reach;
     final k = (1 - (dist - front).abs() / reach).clamp(0.0, 1.0);
     return Color.lerp(ZenColors.jade, _glow, Curves.easeInOut.transform(k))!;
@@ -159,14 +142,14 @@ class PipesBoardPainter extends CustomPainter {
   void _drawLiquid(Canvas canvas, int i) {
     final lvl = flow.level[i];
     if (lvl <= 0) return;
-    final mask = masks[i];
+    final mask = _masks[i];
     final half = _cs / 2;
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, _cs, _cs).inflate(_overlap));
     var entry = flow.entry[i];
     if (mask & entry == 0) entry = Dir.all.firstWhere((d) => mask & d != 0);
     // Rang sur le chemin gagnant et bras qui le prolonge.
-    final rank = _wave?.index[i];
+    final rank = _wave?[i];
     final onPath = rank != null;
     final base = PipesFlowModel.stubLength + (rank ?? 0);
     final next = onPath ? (i == flow.sinkCell ? Dir.e : _nextDir(i)) : 0;
@@ -255,10 +238,10 @@ class PipesBoardPainter extends CustomPainter {
 
   int _nextDir(int i) {
     final w = _wave!;
-    final rank = w.index[i]!;
+    final rank = w[i]!;
     for (final d in Dir.all) {
       final j = PipesEngine.neighbor(size, i, d);
-      if (j >= 0 && w.index[j] == rank + 1) return d;
+      if (j >= 0 && w[j] == rank + 1) return d;
     }
     return 0;
   }
@@ -274,7 +257,7 @@ class PipesBoardPainter extends CustomPainter {
   }
 
   Color _liquidAt(int i) {
-    final r = _wave?.index[i];
+    final r = _wave?[i];
     return r == null
         ? ZenColors.jade
         : _liquid(PipesFlowModel.stubLength + r + 0.5);
@@ -285,7 +268,7 @@ class PipesBoardPainter extends CustomPainter {
     final len = PipesFlowModel.stubLength * _cs;
     final total = _wave == null
         ? 0.0
-        : PipesFlowModel.stubLength * 2 + _wave!.index.length;
+        : PipesFlowModel.stubLength * 2 + _wave!.length;
 
     // Source : toujours pleine.
     final sy = sourceRow * _cs + _cs / 2;
@@ -320,5 +303,9 @@ class PipesBoardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PipesBoardPainter old) => true;
+  bool shouldRepaint(PipesBoardPainter old) =>
+      old.c != c ||
+      old.fx != fx ||
+      old.flow != flow ||
+      old.scheme != scheme;
 }

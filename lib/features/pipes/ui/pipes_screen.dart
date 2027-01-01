@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/pipes_engine.dart';
 import '../state/pipes_controller.dart';
 import '../state/pipes_flow.dart';
+import 'pipes_effects.dart';
 import 'pipes_painter.dart';
 
 class PipesScreen extends StatelessWidget {
@@ -99,8 +101,8 @@ class _PipesGameState extends State<_PipesGame> {
   );
 }
 
-/// Plateau : un seul `AnimationController` fait couler le liquide et jouer la
-/// vague de victoire ; tout est peint par un seul painter.
+/// Plateau : une seule horloge ([EffectsClock]) fait couler le liquide et
+/// jouer la vague de victoire ; tout est peint par un seul painter.
 class _Board extends StatefulWidget {
   const _Board({required this.c});
 
@@ -111,52 +113,39 @@ class _Board extends StatefulWidget {
 }
 
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
-  late final AnimationController _anim = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 1),
-  )..addListener(_step);
-  final Stopwatch _clock = Stopwatch()..start();
+  late final EffectsClock _clock = EffectsClock(this)
+    ..continuous = () => _moving || _won && _fx.waveIndex == null;
+  late final PipesEffects _fx = PipesEffects(_clock, widget.c);
   late final PipesFlowModel _flow = PipesFlowModel(
     size: widget.c.size,
     sourceCell: widget.c.puzzle.sourceCell,
     sinkCell: widget.c.puzzle.sinkCell,
   );
-  late final List<double> _turnStart = List.filled(
-    widget.c.size * widget.c.size,
-    -10,
-  );
   late final List<int> _seenTaps = List.of(widget.c.taps);
+
+  /// Date (horloge maîtresse) du dernier pas d'écoulement.
   double _last = 0;
 
-  /// Fin de la rotation de tuile la plus récente (le ticker reste actif
-  /// jusque-là, puis s'arrête tant que rien ne coule).
-  double _busyUntil = 0;
-  PipesWave? _wave;
+  /// Vrai tant que le liquide bouge : le ticker reste alors actif.
+  bool _moving = false;
   bool _won = false;
-  bool _reduced = false;
   bool _ready = false;
 
   PipesController get _c => widget.c;
-  double get _now => _clock.elapsedMicroseconds / 1e6;
 
   @override
   void initState() {
     super.initState();
     _c.addListener(_onGame);
+    _clock.addListener(_step);
     _syncTarget();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced = MediaQuery.disableAnimationsOf(context);
-    if (_reduced) {
-      _anim.stop();
-      _flow.settle();
-    } else if (!_anim.isAnimating) {
-      _last = _now;
-      _anim.repeat();
-    }
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
+    if (!_clock.enabled) _flow.settle();
     if (!_ready) {
       _ready = true;
       // Partie reprise : le liquide est déjà en place, sans remplissage.
@@ -167,7 +156,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _c.removeListener(_onGame);
-    _anim.dispose();
+    _clock.removeListener(_step);
+    _clock.dispose();
     super.dispose();
   }
 
@@ -179,53 +169,44 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   }
 
   void _onGame() {
+    final on = _clock.enabled;
+    // Le ticker redémarre depuis l'horloge figée : pas de saut de temps.
+    if (!_clock.isAnimating) _last = _clock.now;
     for (var i = 0; i < _seenTaps.length; i++) {
       if (_seenTaps[i] != _c.taps[i]) {
         _seenTaps[i] = _c.taps[i];
-        _turnStart[i] = _reduced ? -10 : _now;
-        if (!_reduced) _busyUntil = _now + 0.25;
+        if (on) {
+          _fx.turnAt[i] = _clock.now;
+          _clock.schedule(_clock.after(pipesTurnSeconds + 0.02));
+        }
       }
     }
     _syncTarget();
-    if (_reduced) {
+    if (!on) {
       _flow.settle();
-    } else {
-      _wake();
+      return;
     }
+    _moving = true;
     if (_c.status == GameStatus.won && !_won) {
       _won = true;
-      if (!_reduced) {
-        // Le liquide rejoint vite l'arrivée ; la vague part ensuite.
-        _flow.boost();
-        _wake();
-      }
+      // Le liquide rejoint vite l'arrivée ; la vague part ensuite.
+      _flow.boost();
     }
+    _clock.wake();
   }
 
-  /// Relance le ticker s'il était à l'arrêt.
-  void _wake() {
-    if (_anim.isAnimating) return;
-    _last = _now;
-    _anim.repeat();
-  }
-
+  /// Avance l'écoulement à chaque image de l'horloge ; lance la vague de
+  /// victoire dès que le liquide atteint l'arrivée.
   void _step() {
-    final now = _now;
-    final moved = _flow.tick(math.min(now - _last, 0.1));
+    final now = _clock.now;
+    _moving = _flow.tick(math.min(now - _last, 0.1));
     _last = now;
-    if (_won && _wave == null && _flow.sinkFull) {
+    if (_won && _fx.waveIndex == null && _flow.sinkFull) {
       final path = _flow.pathToSink();
-      _wave = (
-        index: {for (var k = 0; k < path.length; k++) path[k]: k},
-        start: now,
-      );
+      _fx.waveIndex = {for (var k = 0; k < path.length; k++) path[k]: k};
+      _fx.wonAt = now;
+      _clock.schedule(now + pipesWaveSeconds + 0.2);
     }
-    // Plus rien à animer une fois la vague passée.
-    final w = _wave;
-    if (w != null && now - w.start > pipesWaveSeconds + 0.2) _anim.stop();
-    // Au repos (liquide stable, aucune rotation, pas de victoire en cours) :
-    // le ticker s'arrête jusqu'au prochain changement.
-    if (!moved && !_won && now > _busyUntil) _anim.stop();
   }
 
   void _tap(Offset p, double cs) {
@@ -251,18 +232,10 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
               child: CustomPaint(
                 size: Size(box.maxWidth, box.maxHeight),
                 painter: PipesBoardPainter(
-                  size: n,
-                  masks: _c.masks,
+                  c: _c,
+                  fx: _fx,
                   flow: _flow,
-                  checkpoints: _c.puzzle.checkpoints.toSet(),
-                  hinted: _c.hint?.cells.toSet() ?? const <int>{},
-                  sourceRow: _c.puzzle.sourceRow,
-                  sinkRow: _c.puzzle.sinkRow,
-                  turnStart: _turnStart,
-                  time: () => _now,
-                  wave: () => _wave,
                   scheme: scheme,
-                  repaint: Listenable.merge([_anim, _c]),
                 ),
               ),
             ),

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../state/colorsort_controller.dart';
+import 'colorsort_effects.dart';
 
 /// Couleurs distinctes, douces et plates (jusqu'à 10 liquides).
 const colorSortPalette = [
@@ -17,10 +19,6 @@ const colorSortPalette = [
   Color(0xFFE07BB8), // rose
   Color(0xFFA67C52), // brun
 ];
-
-/// Un versement en cours d'animation (la source peut être l'arrivée d'un
-/// coup annulé).
-typedef PourVisual = ({int src, int dst, int count, int color});
 
 /// Disposition des tubes dans la zone de jeu.
 class SortLayout {
@@ -81,35 +79,34 @@ class SortLayout {
 
 class ColorSortPainter extends CustomPainter {
   ColorSortPainter({
-    required super.repaint,
-    required this.tubes,
-    required this.capacity,
+    required this.c,
+    required this.fx,
     required this.scheme,
-    required this.lifts,
-    required this.selected,
-    required this.hint,
     required this.shapes,
-    required this.pour,
-    required this.pourT,
-    required this.winT,
-  });
+  }) : super(repaint: Listenable.merge([c, fx.clock]));
 
-  final List<List<int>> tubes;
-  final int capacity;
+  final ColorSortController c;
+  final ColorSortEffects fx;
   final ColorScheme scheme;
-  final List<double> lifts;
-  final int? selected;
-  final List<int> hint;
   final bool shapes;
-  final PourVisual? pour;
-  final double pourT;
-  final double winT;
+
+  List<List<int>> get tubes => c.tubes;
+  int get capacity => c.capacity;
+  int? get selected => c.selected;
+  List<int> get hint => c.hint?.cells ?? const [];
+
+  /// Versement en cours et son avancement, lus à chaque image.
+  PourVisual? get pour => fx.pour;
+  double get pourT => fx.pourT;
+  double get winT => fx.winT;
 
   bool _done(List<int> t) =>
       t.length == capacity && t.every((c) => c == t.first);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final tubes = this.tubes, hint = this.hint;
+    final pour = fx.pour, winT = fx.winT, pourT = fx.pourT;
     final n = tubes.length;
     if (n == 0 || !size.width.isFinite || !size.height.isFinite) return;
     if (size.width < 8 || size.height < 8) return;
@@ -131,7 +128,7 @@ class ColorSortPainter extends CustomPainter {
 
     for (var i = 0; i < n; i++) {
       final tube = tubes[i];
-      final lift = i < lifts.length ? lifts[i] : 0.0;
+      final lift = fx.lift(i);
       var dy = -lift * w * 0.45;
       if (winT > 0 && winT < 1 && tube.isNotEmpty) {
         final k = ((winT * 1.7) - i * 0.07).clamp(0.0, 1.0);
@@ -214,7 +211,7 @@ class ColorSortPainter extends CustomPainter {
         stroke = hint.first == i ? ZenColors.amber : ZenColors.jade;
         width = lay.rim * 1.8;
       }
-      if (selected == i) {
+      if (c.selected == i) {
         stroke = scheme.onSurface;
         width = lay.rim * 1.6;
       }
