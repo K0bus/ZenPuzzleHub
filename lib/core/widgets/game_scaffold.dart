@@ -118,6 +118,10 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
 
   bool _foreground = true;
 
+  /// Vrai une fois « Recommencer » touché : cet écran reste monté le temps de
+  /// la transition, mais sa partie ne doit plus être gardée.
+  bool _restarted = false;
+
   @override
   void initState() {
     super.initState();
@@ -161,8 +165,15 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
   /// Garde la partie en cours, pour la reprendre plus tard.
   void _save() {
     final c = widget.controller;
-    if (c.isOver || (!c.resumed && _stateOf(c) == _untouched)) return;
-    ref.read(savedGamesProvider.notifier).save(widget.session, c.snapshot());
+    if (c.isOver || _restarted) return;
+    final saves = ref.read(savedGamesProvider.notifier);
+    if (c.resumed || _stateOf(c) != _untouched) {
+      saves.save(widget.session, c.snapshot());
+    } else if (widget.session.saved != null) {
+      // Sauvegarde refusée (générateur modifié, données abîmées) : proposer
+      // encore de la reprendre repartirait de zéro à chaque fois.
+      saves.discard(widget.session);
+    }
   }
 
   /// Défi suivant de la même journée, après une victoire au défi du jour.
@@ -175,6 +186,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
   }
 
   void _restart() {
+    _restarted = true;
     ref.read(savedGamesProvider.notifier).discard(widget.session);
     replaceGame(context, widget.session.withSave(null));
   }
