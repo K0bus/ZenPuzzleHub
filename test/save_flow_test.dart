@@ -113,6 +113,44 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('un aller-retour en arrière-plan n’écrit qu’une fois', (
+    tester,
+  ) async {
+    await start(tester);
+    final c = await open(tester);
+    c.tap(0);
+    final binding = tester.binding;
+    const away = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ];
+    SavedGame? kept() =>
+        savedFreeGame(container.read(savedGamesProvider), GameKind.lights);
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    final first = kept();
+    expect(first, isNotNull);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    for (final s in away.reversed.skip(1)) {
+      binding.handleAppLifecycleStateChanged(s);
+    }
+    expect(kept(), same(first));
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+    // Un coup de plus : la sauvegarde suivante le contient.
+    c.tap(1);
+    for (final s in away) {
+      binding.handleAppLifecycleStateChanged(s);
+    }
+    expect(kept(), isNot(same(first)));
+    for (final s in away.reversed.skip(1)) {
+      binding.handleAppLifecycleStateChanged(s);
+    }
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
   testWidgets('gagner efface la sauvegarde', (tester) async {
     await start(tester);
     final c = await open(tester);

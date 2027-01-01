@@ -348,7 +348,16 @@ class _Stat extends StatelessWidget {
     final theme = Theme.of(context);
     return Column(
       children: [
-        value,
+        // Même hauteur pour tous, pour aligner les libellés.
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            ExcludeSemantics(
+              child: Text(' ', style: theme.textTheme.titleLarge),
+            ),
+            value,
+          ],
+        ),
         const SizedBox(height: 4),
         Text(
           label,

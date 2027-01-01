@@ -117,6 +117,11 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
   /// État à l'ouverture : une grille où rien n'a été joué n'est pas gardée.
   late final String _untouched;
 
+  /// Dernière sauvegarde écrite : passer en arrière-plan puis revenir demande
+  /// trois fois de suite la même.
+  Map<String, dynamic>? _saved;
+  String? _savedJson;
+
   bool _foreground = true;
 
   /// Vrai une fois « Recommencer » touché : cet écran reste monté le temps de
@@ -169,7 +174,17 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
     if (c.isOver || _restarted) return;
     final saves = ref.read(savedGamesProvider.notifier);
     if (c.resumed || _stateOf(c) != _untouched) {
-      saves.save(widget.session, c.snapshot());
+      final game = c.snapshot();
+      final json = jsonEncode(game);
+      final slot = SavedGamesController.slot(
+        widget.session.kind,
+        widget.session.type,
+      );
+      final kept = ref.read(savedGamesProvider)[slot]?.session.saved;
+      if (json == _savedJson && identical(kept, _saved)) return;
+      _saved = game;
+      _savedJson = json;
+      saves.save(widget.session, game);
     } else if (widget.session.saved != null) {
       // Sauvegarde refusée (générateur modifié, données abîmées) : proposer
       // encore de la reprendre repartirait de zéro à chaque fois.
@@ -293,6 +308,42 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
     final progress = ref.watch(progressProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Construits une seule fois, hors du ListenableBuilder : un coup ne change
+    // ni l'en-tête, ni l'aide, ni les cadres du plateau et du pavé.
+    final helpLine = widget.help == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+            child: Text(
+              widget.help!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          );
+    // Le mode s'affiche en vert au-dessus du plateau, à côté des vies.
+    final variantTag =
+        widget.session.modeLabel.isNotEmpty &&
+            widget.frame == BoardFrame.fill &&
+            widget.livesStyle == LivesStyle.dots
+        ? widget.session.modeLabel
+        : null;
+    // Le texte du plateau et du pavé suit la taille des cases, pas celle
+    // des réglages d'accessibilité : sinon il déborde de ses cases.
+    final board = MediaQuery.withNoTextScaling(child: widget.board);
+    final header = ZenHeader(
+      title: widget.session.kind.title,
+      subtitle: variantTag == null
+          ? widget.session.subtitle
+          : widget.session.shortSubtitle,
+      pebbles: progress.pebbles - _pendingGain,
+      pillKey: _pillKey,
+      action: TutorialButton(kind: widget.session.kind),
+    );
+    final bottom = widget.bottom == null
+        ? null
+        : MediaQuery.withNoTextScaling(child: widget.bottom!);
     final page = ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -333,18 +384,6 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
               onTap: _restart,
             ),
         ];
-        final helpLine = widget.help == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-                child: Text(
-                  widget.help!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              );
         final lives = c.maxLives == null
             ? null
             : switch (widget.livesStyle) {
@@ -357,16 +396,6 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                   errors: true,
                 ),
               };
-        // Le mode s'affiche en vert au-dessus du plateau, à côté des vies.
-        final variantTag =
-            widget.session.modeLabel.isNotEmpty &&
-                widget.frame == BoardFrame.fill &&
-                widget.livesStyle == LivesStyle.dots
-            ? widget.session.modeLabel
-            : null;
-        // Le texte du plateau et du pavé suit la taille des cases, pas celle
-        // des réglages d'accessibilité : sinon il déborde de ses cases.
-        final board = MediaQuery.withNoTextScaling(child: widget.board);
         return Stack(
           children: [
             Scaffold(
@@ -374,15 +403,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                 child: _MinHeight(
                   child: Column(
                     children: [
-                      ZenHeader(
-                        title: widget.session.kind.title,
-                        subtitle: variantTag == null
-                            ? widget.session.subtitle
-                            : widget.session.shortSubtitle,
-                        pebbles: progress.pebbles - _pendingGain,
-                        pillKey: _pillKey,
-                        action: TutorialButton(kind: widget.session.kind),
-                      ),
+                      header,
                       Padding(
                         padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
                         child: Column(
@@ -484,12 +505,10 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                         // les libellés longs gardant la plus large part.
                         child: _ToolRow(tools),
                       ),
-                      if (widget.bottom != null)
+                      if (bottom != null)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                          child: MediaQuery.withNoTextScaling(
-                            child: widget.bottom!,
-                          ),
+                          child: bottom,
                         ),
                     ],
                   ),

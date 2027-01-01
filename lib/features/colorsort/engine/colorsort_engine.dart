@@ -199,21 +199,16 @@ abstract final class ColorSortEngine {
     return run;
   }
 
-  /// Produit sur 32 bits, exact aussi en JavaScript (où un entier n'a que 53
-  /// bits utiles).
-  static int _mul(int a, int b) =>
-      ((a & 0xFFFF) * b + ((((a >>> 16) * b) & 0xFFFF) << 16)) & 0xFFFFFFFF;
-
   /// Part d'un tube dans la clé d'un état. La clé est la somme de ces parts :
   /// elle ignore l'ordre des tubes et se met à jour en ne touchant que les
   /// deux tubes d'un versement. Chaque part tient sur 48 bits, donc la somme
   /// de 16 tubes reste exacte sur toutes les plateformes.
   static int _mix(int tube) {
     var z = (tube + 1) & 0xFFFFFFFF;
-    z = _mul(z ^ (z >>> 16), 0x85EBCA6B);
-    z = _mul(z ^ (z >>> 13), 0xC2B2AE35);
+    z = mul32(z ^ (z >>> 16), 0x85EBCA6B);
+    z = mul32(z ^ (z >>> 13), 0xC2B2AE35);
     final low = z ^ (z >>> 16);
-    final high = _mul(low ^ 0x9E3779B9, 0x27D4EB2F) >>> 16;
+    final high = mul32(low ^ 0x9E3779B9, 0x27D4EB2F) >>> 16;
     return high * 0x100000000 + low;
   }
 

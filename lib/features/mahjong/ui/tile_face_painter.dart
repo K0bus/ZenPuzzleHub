@@ -155,18 +155,34 @@ void paintTileFace(Canvas canvas, Rect rect, int face) {
   }
 }
 
+/// Idéogrammes déjà mis en page : le plateau entier est redessiné à chaque
+/// image d'une animation, et la mise en page du texte coûte bien plus cher que
+/// son dessin. Un plateau au repos en demande 17 au plus ; les tuiles qui
+/// s'effacent changent de taille à chaque image, d'où la limite.
+final Map<(String, Color, double), TextPainter> _labels = {};
+
 void _label(Canvas canvas, Rect area, String text, Color color, double size) {
-  final tp = TextPainter(
-    text: TextSpan(
-      text: text,
-      style: TextStyle(
-        color: color,
-        fontFamily: 'ZenTiles',
-        fontSize: size,
-        fontWeight: FontWeight.w700,
+  final key = (text, color, size);
+  var tp = _labels[key];
+  if (tp == null) {
+    if (_labels.length >= 64) {
+      for (final old in _labels.values) {
+        old.dispose();
+      }
+      _labels.clear();
+    }
+    tp = _labels[key] = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontFamily: 'ZenTiles',
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+        ),
       ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
   tp.paint(canvas, area.center - Offset(tp.width / 2, tp.height / 2));
 }
