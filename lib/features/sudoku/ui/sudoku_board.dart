@@ -336,7 +336,5 @@ class _SudokuPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SudokuPainter old) =>
-      old.c != c ||
-      old.scheme != scheme ||
-      old.reduceMotion != reduceMotion;
+      old.c != c || old.scheme != scheme || old.reduceMotion != reduceMotion;
 }
