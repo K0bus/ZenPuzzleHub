@@ -52,12 +52,12 @@ class _MahjongGameState extends State<_MahjongGame>
   int _beltMoves = 0;
   int _removeSeq = 0, _errorSeq = 0, _shuffleSeq = 0;
   bool _reduceMotion = false;
+  bool _introPlayed = false;
 
   @override
   void initState() {
     super.initState();
     _c.addListener(_onChange);
-    _anim.intro();
   }
 
   void _onChange() {
@@ -83,8 +83,12 @@ class _MahjongGameState extends State<_MahjongGame>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.of(context).disableAnimations;
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _anim.reduceMotion = _reduceMotion;
+    if (!_introPlayed) {
+      _introPlayed = true;
+      _anim.intro();
+    }
     if (_reduceMotion) _anim.wake();
   }
 
@@ -154,6 +158,10 @@ class _Anim extends ChangeNotifier {
   int? errorTile;
   double errorStart = -10;
 
+  /// Respiration de l'indice : durée (3 périodes) puis repos.
+  static const hintDur = 6 * math.pi / 3.2;
+  double? hintStart;
+
   /// Rang d'apparition (0..1) de chaque tuile : du bas vers le haut.
   late final Map<int, double> introRank = () {
     final slots = c.slots;
@@ -199,7 +207,7 @@ class _Anim extends ChangeNotifier {
       now - introStart < introSpan + introDur ||
       removals.isNotEmpty ||
       now - errorStart < errorDur ||
-      c.hint != null ||
+      (hintStart != null && now - hintStart! < hintDur) ||
       level.entries.any((e) {
         final target = c.selected == e.key ? 1.0 : 0.0;
         return (e.value - target).abs() > 0.003;
@@ -207,6 +215,11 @@ class _Anim extends ChangeNotifier {
       (c.selected != null && !(level[c.selected!] == 1.0));
 
   void wake() {
+    if (c.hint == null) {
+      hintStart = null;
+    } else {
+      hintStart ??= now;
+    }
     if (reduceMotion) {
       // Sans animation : on place directement chaque chose à son état final.
       level.clear();
@@ -350,7 +363,10 @@ class _MahjongPainter extends CustomPainter {
     final slots = c.slots;
     final hinted = c.hint?.cells.toSet() ?? const <int>{};
     // Respiration douce des tuiles de l'indice.
-    final breath = 0.5 + 0.5 * math.sin(anim.now * 3.2);
+    final hintT = anim.hintStart == null
+        ? 0.0
+        : math.min(anim.now - anim.hintStart!, _Anim.hintDur);
+    final breath = 0.5 + 0.5 * math.sin(hintT * 3.2);
     for (final i in order) {
       if (!c.present[i]) continue;
       final intro = anim.introProgress(i);

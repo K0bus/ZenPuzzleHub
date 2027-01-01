@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../core/engine/game_controller.dart';
 import '../../../core/feedback/feedback_service.dart';
 import '../engine/numbersum_engine.dart';
@@ -15,6 +17,7 @@ class NumberSumController extends GameController {
   /// Vrai : un appui retire la case. Faux : un appui la garde.
   bool eraseMode = true;
   int? errorCell;
+  Timer? _errorTimer;
 
   /// Lignes verrouillées : lignes `0..n-1`, colonnes `n..2n-1`.
   final Set<int> lockedLines = {};
@@ -102,6 +105,12 @@ class NumberSumController extends GameController {
     final mustKeep = puzzle.keep[cell];
     if (remove == mustKeep) {
       errorCell = cell;
+      _errorTimer?.cancel();
+      _errorTimer = Timer(const Duration(milliseconds: 700), () {
+        if (errorCell != cell) return;
+        errorCell = null;
+        notifyListeners();
+      });
       Haptics.error();
       loseLife(
         remove
@@ -113,6 +122,7 @@ class NumberSumController extends GameController {
       return;
     }
     Haptics.tap();
+    _errorTimer?.cancel();
     errorCell = null;
     message = null;
     hint = null;
@@ -164,5 +174,11 @@ class NumberSumController extends GameController {
       }
     }
     return const Hint('Il ne reste que des cases à garder.');
+  }
+
+  @override
+  void dispose() {
+    _errorTimer?.cancel();
+    super.dispose();
   }
 }

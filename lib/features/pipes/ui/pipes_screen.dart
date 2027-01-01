@@ -127,6 +127,10 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   );
   late final List<int> _seenTaps = List.of(widget.c.taps);
   double _last = 0;
+
+  /// Fin de la rotation de tuile la plus récente (le ticker reste actif
+  /// jusque-là, puis s'arrête tant que rien ne coule).
+  double _busyUntil = 0;
   PipesWave? _wave;
   bool _won = false;
   bool _reduced = false;
@@ -179,23 +183,35 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
       if (_seenTaps[i] != _c.taps[i]) {
         _seenTaps[i] = _c.taps[i];
         _turnStart[i] = _reduced ? -10 : _now;
+        if (!_reduced) _busyUntil = _now + 0.25;
       }
     }
     _syncTarget();
-    if (_reduced) _flow.settle();
+    if (_reduced) {
+      _flow.settle();
+    } else {
+      _wake();
+    }
     if (_c.status == GameStatus.won && !_won) {
       _won = true;
       if (!_reduced) {
         // Le liquide rejoint vite l'arrivée ; la vague part ensuite.
         _flow.boost();
-        if (!_anim.isAnimating) _anim.repeat();
+        _wake();
       }
     }
   }
 
+  /// Relance le ticker s'il était à l'arrêt.
+  void _wake() {
+    if (_anim.isAnimating) return;
+    _last = _now;
+    _anim.repeat();
+  }
+
   void _step() {
     final now = _now;
-    _flow.tick(math.min(now - _last, 0.1));
+    final moved = _flow.tick(math.min(now - _last, 0.1));
     _last = now;
     if (_won && _wave == null && _flow.sinkFull) {
       final path = _flow.pathToSink();
@@ -207,6 +223,9 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     // Plus rien à animer une fois la vague passée.
     final w = _wave;
     if (w != null && now - w.start > pipesWaveSeconds + 0.2) _anim.stop();
+    // Au repos (liquide stable, aucune rotation, pas de victoire en cours) :
+    // le ticker s'arrête jusqu'au prochain changement.
+    if (!moved && !_won && now > _busyUntil) _anim.stop();
   }
 
   void _tap(Offset p, double cs) {

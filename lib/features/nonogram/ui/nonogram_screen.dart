@@ -65,6 +65,19 @@ class _NonogramGameState extends State<_NonogramGame>
   void initState() {
     super.initState();
     _c.addListener(_sync);
+    // Reprise d'une partie : la grille s'affiche directement dans son état.
+    _snap();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    if (_reduced) {
+      _ticker.stop();
+      _snap();
+      _repaint.value++;
+    }
   }
 
   @override
@@ -115,7 +128,7 @@ class _NonogramGameState extends State<_NonogramGame>
       v < target ? math.min(target, v + step) : math.max(target, v - step);
 
   void _onTick(Duration elapsed) {
-    final dt = (elapsed - _last).inMicroseconds / 1e6;
+    final dt = math.min((elapsed - _last).inMicroseconds / 1e6, 0.05);
     _last = elapsed;
     final step = dt / 0.18;
     for (var i = 0; i < _fill.length; i++) {
@@ -201,7 +214,6 @@ class _NonogramGameState extends State<_NonogramGame>
 
   @override
   Widget build(BuildContext context) {
-    _reduced = MediaQuery.disableAnimationsOf(context);
     final scheme = Theme.of(context).colorScheme;
     return GameScaffold(
       session: widget.session,

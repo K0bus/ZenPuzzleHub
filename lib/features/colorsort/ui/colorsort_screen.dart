@@ -54,7 +54,12 @@ class _ColorSortGameState extends ConsumerState<_ColorSortGame> {
     return GameScaffold(
       session: widget.session,
       controller: _c,
-      winDelay: const Duration(milliseconds: 1800),
+      // Dernier versement (0,34 s + 0,1 s par unité, 0,9 s au plus) puis
+      // vague de victoire de 2,2 s : la fenêtre de fin attend la fin visible.
+      winDelay: Duration(
+        milliseconds:
+            (math.min(0.9, 0.34 + 0.1 * _c.capacity) * 1000).round() + 2200,
+      ),
       help: 'Touche un tube, puis celui où verser',
       actions: () => [
         GameAction(
@@ -142,7 +147,12 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   void _onTube(int i) {
     if (i < 0 || i >= _c.tubes.length) return;
     if (_busy) {
-      if (_queue.length < _maxQueued) _queue.add(i);
+      if (_queue.length < _maxQueued) {
+        _queue.add(i);
+      } else {
+        // File pleine : le dernier appui remplace le précédent.
+        _queue[_queue.length - 1] = i;
+      }
       return;
     }
     _c.tap(i);
@@ -231,7 +241,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         busy = true;
       }
     }
-    if (_won && _winT < 1) {
+    // La vague ne part qu'une fois le dernier versement posé.
+    if (_won && _winT < 1 && !_busy) {
       _winT = math.min(1, _winT + dt / 2.2);
       busy = true;
     }

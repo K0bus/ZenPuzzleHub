@@ -43,6 +43,8 @@ class _SudokuBoardViewState extends State<SudokuBoardView>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // Mode réduit activé en cours de partie : plus d'apparition à rejouer.
+    if (_reduceMotion) _intro.value = 1;
     if (!_started) {
       _started = true;
       _reduceMotion ? _intro.value = 1 : _intro.forward();
@@ -104,6 +106,7 @@ class _SudokuBoardViewState extends State<SudokuBoardView>
                     intro: _intro,
                     pop: _pop,
                     shake: _shake,
+                    reduceMotion: _reduceMotion,
                   ),
                 ),
               );
@@ -122,6 +125,7 @@ class _SudokuPainter extends CustomPainter {
     required this.intro,
     required this.pop,
     required this.shake,
+    required this.reduceMotion,
   }) : super(repaint: Listenable.merge([c, intro, pop, shake]));
 
   final SudokuController c;
@@ -129,6 +133,7 @@ class _SudokuPainter extends CustomPainter {
   final Animation<double> intro;
   final Animation<double> pop;
   final Animation<double> shake;
+  final bool reduceMotion;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -182,7 +187,11 @@ class _SudokuPainter extends CustomPainter {
         // Teinte douce qui pulse puis se pose, avec une courte secousse.
         final t = shake.value;
         final decay = 1 - t;
-        layers.add(ZenColors.error.withValues(alpha: 0.3 + 0.25 * decay));
+        // Sans animation, la teinte reste comme seul signal de l'erreur.
+        final fade = reduceMotion ? 1.0 : 1 - t * t;
+        layers.add(
+          ZenColors.error.withValues(alpha: (0.3 + 0.25 * decay) * fade),
+        );
         rect = rect.shift(
           Offset(math.sin(t * math.pi * 6) * decay * cs * 0.07, 0),
         );
@@ -326,5 +335,6 @@ class _SudokuPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SudokuPainter old) => old.c != c || old.scheme != scheme;
+  bool shouldRepaint(_SudokuPainter old) =>
+      old.c != c || old.scheme != scheme || old.reduceMotion != reduceMotion;
 }

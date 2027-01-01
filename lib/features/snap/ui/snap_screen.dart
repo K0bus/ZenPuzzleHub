@@ -84,11 +84,23 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     c.addListener(_onChange);
-    _onChange();
+    // Reprise : le trait est affiché d'emblée, sans se redéployer depuis 0.
+    _onChange(instant: true);
   }
 
-  void _onChange() {
-    _anim.sync(c.trail);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _anim.reduced = MediaQuery.disableAnimationsOf(context);
+    if (_anim.reduced) {
+      _ticker.stop();
+      _anim.sync(c.trail, instant: true);
+    }
+  }
+
+  void _onChange({bool instant = false}) {
+    _anim.sync(c.trail, instant: instant);
+    if (_anim.reduced) return;
     // Le ticker ne tourne que s'il y a un trait à animer.
     final need = c.trail.length > 1 || !_anim.settled;
     if (need && !_ticker.isActive) {
@@ -205,7 +217,9 @@ class _SnapPainter extends CustomPainter {
           final b = Offset.lerp(pts[i], pts[i + 1], (j + 1) / sub)!;
           final pos = i + (j + 0.5) / sub;
           final t = len <= 0 ? 0.0 : (pos / len).clamp(0.0, 1.0);
-          final glow = SnapTrailAnim.pulse(anim.flow, pos, len);
+          final glow = anim.reduced
+              ? 0.0
+              : SnapTrailAnim.pulse(anim.flow, pos, len);
           base.color = Color.lerp(
             SnapTrailAnim.gradient(t),
             const Color(0xFFFFF3E6),
@@ -215,7 +229,9 @@ class _SnapPainter extends CustomPainter {
         }
       }
       // Pointe qui respire.
-      final breath = 0.5 + 0.5 * math.sin(anim.flow * 2 * math.pi * 2);
+      final breath = anim.reduced
+          ? 0.5
+          : 0.5 + 0.5 * math.sin(anim.flow * 2 * math.pi * 2);
       canvas.drawCircle(
         pts.last,
         cs * (0.2 + 0.03 * breath),
