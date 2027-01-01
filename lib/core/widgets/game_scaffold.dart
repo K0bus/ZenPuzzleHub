@@ -598,7 +598,8 @@ class _Banner extends StatelessWidget {
               color: isHint ? scheme.primary : scheme.onSurfaceVariant,
             ),
             const SizedBox(width: 12),
-            Expanded(child: Text(text)),
+            // Lu dès qu'il apparaît par un lecteur d'écran.
+            Expanded(child: Semantics(liveRegion: true, child: Text(text))),
             if (isHint)
               IconButton(
                 visualDensity: VisualDensity.compact,

@@ -182,14 +182,18 @@ class _GameOverlayState extends State<GameOverlay>
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      won
-                          ? (controller.perfect
-                                ? 'Sans la moindre erreur. Respire.'
-                                : kind.winMessage)
-                          : kind.loseMessage,
-                      textAlign: TextAlign.center,
-                      style: muted,
+                    // Annonce la fin de partie au lecteur d'écran.
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        won
+                            ? (controller.perfect
+                                  ? 'Sans la moindre erreur. Respire.'
+                                  : kind.winMessage)
+                            : kind.loseMessage,
+                        textAlign: TextAlign.center,
+                        style: muted,
+                      ),
                     ),
                     if (won) ...[
                       const SizedBox(height: 24),

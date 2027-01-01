@@ -66,6 +66,10 @@ void main() {
       c.speak('Ce placement est interdit, essaie une autre case voisine.');
       await tester.pumpAndSettle();
       expect(find.textContaining('interdit'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.textContaining('interdit')),
+        isSemantics(isLiveRegion: true),
+      );
       expect(tester.getRect(find.byKey(key)), before);
       c.showHint();
       await tester.pumpAndSettle();
