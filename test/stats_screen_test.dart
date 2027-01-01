@@ -39,7 +39,10 @@ void main() {
     await tester.tap(find.text('15'));
     await tester.pumpAndSettle();
     expect(find.textContaining('0 / 15 terminés'), findsOneWidget);
-    expect(find.byTooltip('Rois'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is Tooltip && w.message == 'Rois'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Succès'));
     await tester.pumpAndSettle();
