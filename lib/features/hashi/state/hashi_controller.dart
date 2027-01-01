@@ -95,7 +95,6 @@ class HashiController extends GameController {
     }
     if (!allSatisfied) return;
     if (HashiEngine.isSolved(puzzle, counts)) {
-      Haptics.success();
       win();
     } else {
       say('Chaque île a son compte, mais le réseau est en plusieurs morceaux.');

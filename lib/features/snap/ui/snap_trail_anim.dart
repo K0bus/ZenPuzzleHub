@@ -28,10 +28,15 @@ class SnapTrailAnim extends ChangeNotifier {
   /// Phase du flux, dans [0, 1).
   double flow = 0;
 
+  /// Mode « réduire les animations » : trait toujours à sa longueur cible,
+  /// sans flux ni pointe animés.
+  bool reduced = false;
+
   bool get settled => (shown - _target).abs() < 0.001;
 
-  /// Synchronise avec le trait du jeu.
-  void sync(List<int> trail) {
+  /// Synchronise avec le trait du jeu. Avec [instant] (ou en mode réduit), le
+  /// trait est affiché d'emblée à sa longueur cible.
+  void sync(List<int> trail, {bool instant = false}) {
     var k = 0;
     final m = math.min(cells.length, trail.length);
     while (k < m && cells[k] == trail[k]) {
@@ -46,6 +51,10 @@ class SnapTrailAnim extends ChangeNotifier {
       // Branche différente : on ne peut pas montrer plus que le tronc commun.
       shown = math.min(shown, math.max(0, k - 1).toDouble());
       if (trail.length <= 1) shown = 0;
+    }
+    if (instant || reduced) {
+      cells = List.of(trail);
+      shown = target;
     }
     notifyListeners();
   }

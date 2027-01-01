@@ -72,7 +72,14 @@ class _FloodGameState extends State<_FloodGame> {
   Widget build(BuildContext context) => GameScaffold(
     session: widget.session,
     controller: _c,
-    winDelay: const Duration(milliseconds: 1700),
+    // Fin visible de la vague de victoire (diagonale la plus lointaine
+    // comprise) + une petite marge.
+    winDelay: Duration(
+      milliseconds:
+          ((floodWinStart + 2 * (widget.puzzle.size - 1) * 0.035 + 0.5) * 1000)
+              .round() +
+          100,
+    ),
     progress: (context) => ProgressLine(
       label: 'Coups',
       value: (_c.movesLeft / _c.puzzle.budget).clamp(0.0, 1.0),
@@ -118,9 +125,14 @@ class _Board extends StatefulWidget {
 }
 
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
+  // Courte tant que la partie continue (la vague dure ~0,5 s), longue pour la
+  // victoire (vague de gaps ~2 s).
+  static const _moveDuration = Duration(milliseconds: 600);
+  static const _winDuration = Duration(milliseconds: 2600);
+
   late final AnimationController _anim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2600),
+    duration: _moveDuration,
   );
   int _seen = 0;
   bool _reduced = false;
@@ -150,6 +162,9 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         _anim.value = 1;
       } else {
         // L'annulation n'a besoin que d'un court fondu.
+        _anim.duration = _c.status == GameStatus.won
+            ? _winDuration
+            : _moveDuration;
         _anim.forward(from: 0);
       }
     }

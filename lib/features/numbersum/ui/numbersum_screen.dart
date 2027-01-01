@@ -45,6 +45,7 @@ class _NumberSumGameState extends State<_NumberSumGame> {
   Widget build(BuildContext context) => GameScaffold(
     session: widget.session,
     controller: _c,
+    winDelay: const Duration(milliseconds: 1100),
     help: 'Touche pour retirer · appui long pour garder',
     board: ListenableBuilder(
       listenable: _c,
@@ -76,7 +77,7 @@ class _Board extends StatelessWidget {
                   child: Row(
                     children: [
                       for (var col = 0; col < n; col++)
-                        _cell(r * n + col, cs, hinted, scheme),
+                        _cell(context, r * n + col, cs, hinted, scheme),
                       _Target(
                         size: cs,
                         target: c.puzzle.rowTargets[r],
@@ -109,9 +110,17 @@ class _Board extends StatelessWidget {
     );
   }
 
-  Widget _cell(int i, double cs, Set<int> hinted, ColorScheme scheme) {
+  Widget _cell(
+    BuildContext context,
+    int i,
+    double cs,
+    Set<int> hinted,
+    ColorScheme scheme,
+  ) {
     final mark = c.marks[i];
     final removed = mark == CellMark.removed;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    Duration ms(int v) => reduce ? Duration.zero : Duration(milliseconds: v);
     final locked = c.isCellLocked(i);
     var bg = scheme.surfaceContainerHigh;
     if (hinted.contains(i)) bg = ZenColors.amber.withValues(alpha: 0.35);
@@ -122,10 +131,10 @@ class _Board extends StatelessWidget {
       child: AnimatedScale(
         // Une case retirée se tasse doucement ; une case gardée « respire ».
         scale: removed ? 0.78 : (mark == CellMark.kept ? 1.0 : 0.96),
-        duration: const Duration(milliseconds: 320),
+        duration: ms(320),
         curve: removed ? Curves.easeInCubic : Curves.easeOutBack,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 320),
+          duration: ms(320),
           curve: Curves.easeOutCubic,
           width: cs - cs * 0.12,
           height: cs - cs * 0.12,
@@ -148,10 +157,10 @@ class _Board extends StatelessWidget {
           ),
           child: Center(
             child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 320),
+              duration: ms(320),
               opacity: removed ? 0.2 : (locked ? 0.75 : 1),
               child: AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 220),
+                duration: ms(220),
                 style: TextStyle(
                   fontSize: cs * (removed ? 0.3 : 0.4),
                   fontWeight: mark == CellMark.kept
@@ -190,6 +199,8 @@ class _Target extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final dur = reduce ? Duration.zero : const Duration(milliseconds: 350);
     final done = current == target;
     final ratio = current == 0 ? 1.0 : (target / current).clamp(0.0, 1.0);
     final onJade = const Color(0xFF04140F);
@@ -208,7 +219,7 @@ class _Target extends StatelessWidget {
           padding: EdgeInsets.all(size * 0.1),
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: ratio),
-            duration: const Duration(milliseconds: 350),
+            duration: dur,
             curve: Curves.easeOutCubic,
             builder: (context, v, _) => CustomPaint(
               painter: _RingPainter(
@@ -233,7 +244,7 @@ class _Target extends StatelessWidget {
                     // Somme réelle, qui défile d'une valeur à l'autre.
                     TweenAnimationBuilder<double>(
                       tween: Tween(end: current.toDouble()),
-                      duration: const Duration(milliseconds: 350),
+                      duration: dur,
                       curve: Curves.easeOutCubic,
                       builder: (context, value, _) => locked
                           ? Icon(

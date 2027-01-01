@@ -44,7 +44,9 @@ class _ArrowsGameState extends State<_ArrowsGame>
 
   void _tap(int cell) {
     final id = _c.occupied[cell];
+    final reduce = MediaQuery.disableAnimationsOf(context);
     if (_c.tapCell(cell)) {
+      if (reduce) return;
       final anim = AnimationController(
         vsync: this,
         duration: Duration(milliseconds: 420 + 30 * _c.size),
@@ -55,7 +57,7 @@ class _ArrowsGameState extends State<_ArrowsGame>
         setState(() => _leaving.remove(id)?.dispose());
       });
       setState(() {});
-    } else if (id != -1) {
+    } else if (id != -1 && !reduce) {
       _shake.forward(from: 0);
     }
   }
@@ -75,6 +77,7 @@ class _ArrowsGameState extends State<_ArrowsGame>
     session: widget.session,
     controller: _c,
     frame: BoardFrame.fill,
+    winDelay: const Duration(milliseconds: 1100),
     livesStyle: LivesStyle.bar,
     help: 'Touche une flèche libre pour la retirer',
     progress: (_) => ProgressLine(

@@ -55,10 +55,8 @@ class FloodController extends GameController {
     message = null;
     _recount();
     if (FloodEngine.isUniform(cells)) {
-      Haptics.tap();
       win();
     } else if (movesLeft <= 0) {
-      Haptics.tick();
       mistakes++;
       lose();
     } else {
