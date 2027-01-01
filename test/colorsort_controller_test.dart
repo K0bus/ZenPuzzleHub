@@ -135,6 +135,27 @@ void main() {
     await tester.tapAt(tester.getTopLeft(board) + lay.hit(0).center);
     await tester.pump(const Duration(milliseconds: 400));
     expect(haptics, isNotEmpty);
+    // Un versement s'anime vraiment : le painter reçoit des valeurs à jour
+    // à chaque image (régression : valeurs figées à la création).
+    ColorSortPainter current() =>
+        tester.widget<CustomPaint>(board).painter! as ColorSortPainter;
+    final tubes = current().tubes;
+    int? to;
+    for (var j = 1; j < tubes.length && to == null; j++) {
+      if (ColorSortEngine.pourable(tubes, current().capacity, 0, j) > 0) {
+        to = j;
+      }
+    }
+    if (to != null) {
+      await tester.tapAt(tester.getTopLeft(board) + lay.hit(to).center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(current().pour, isNotNull);
+      expect(current().pourT, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(current().pour, isNull);
+    }
     await tester.tap(find.text('Formes'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);

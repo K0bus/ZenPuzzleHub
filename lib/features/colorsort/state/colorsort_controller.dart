@@ -69,7 +69,11 @@ class ColorSortController extends GameController {
     lastPour = p;
     lastWasUndo = false;
     pourSerial++;
-    Haptics.tick();
+    if (ColorSortEngine.isDone(tubes[i], capacity)) {
+      Haptics.success();
+    } else {
+      Haptics.tick();
+    }
     if (ColorSortEngine.isSolved(tubes, capacity)) win();
     notifyListeners();
   }

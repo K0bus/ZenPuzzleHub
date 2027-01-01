@@ -111,6 +111,7 @@ class FloodBoardPainter extends CustomPainter {
     final maxDist = w == null ? 0 : w.fold<int>(0, math.max);
     final step = maxDist == 0 ? 0.0 : floodWaveSpan / maxDist;
     final ink = Paint()..color = const Color(0x8C1C1C21);
+    final fill = Paint();
     for (var i = 0; i < cells.length; i++) {
       final r = i ~/ size, c = i % size;
       var color = floodColors[cells[i]];
@@ -134,7 +135,7 @@ class FloodBoardPainter extends CustomPainter {
             cs * 0.2 * (gap / (cs * 0.07 + 1e-9)).clamp(0.0, 1.0),
           ),
         ),
-        Paint()..color = color,
+        fill..color = color,
       );
       if (shapes && gap > 0.2) {
         paintFloodShape(canvas, cells[i], rect.center, cs * 0.18, ink);
