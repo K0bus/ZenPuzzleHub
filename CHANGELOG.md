@@ -4,6 +4,16 @@ Les notes détaillées de chaque version sont générées automatiquement dans
 [GitHub Releases](https://github.com/K0bus/ZenPuzzleHub/releases), à partir des
 titres de PR (Conventional Commits).
 
+## À venir
+
+- Nouveau jeu : Parcelles, découper le jardin en rectangles.
+- Reprise des parties commencées, libres ou défis du jour.
+- Défis variés chaque jour et chaque semaine, défis passés à rattraper depuis
+  le calendrier, grilles par jour et meilleurs temps par mode.
+- Annuler dans Sudoku, Rois et Tuyaux ; indices plus sûrs ; nombreux gestes et
+  animations corrigés.
+- Plateaux lisibles et jouables avec un lecteur d'écran.
+
 ## 0.2.1
 
 Correction de l'animation du Tri de tubes et repère du coin de départ dans
