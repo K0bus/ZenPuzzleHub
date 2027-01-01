@@ -98,8 +98,13 @@ class DemoGrid extends StatelessWidget {
       aspectRatio: cols / rows,
       child: LayoutBuilder(
         builder: (context, box) {
-          final cell = (box.maxWidth - gap * (cols - 1)) / cols;
-          return Stack(
+          // La case la plus grande qui tienne aussi en hauteur : le cadre de
+          // la démo est plus bas que large.
+          final cell = math.min(
+            (box.maxWidth - gap * (cols - 1)) / cols,
+            (box.maxHeight - gap * (rows - 1)) / rows,
+          );
+          final grid = Stack(
             clipBehavior: Clip.none,
             children: [
               for (var r = 0; r < rows; r++)
@@ -117,6 +122,13 @@ class DemoGrid extends StatelessWidget {
                   ),
               if (overlay != null) Positioned.fill(child: overlay!(cell, gap)),
             ],
+          );
+          return Center(
+            child: SizedBox(
+              width: cols * cell + gap * (cols - 1),
+              height: rows * cell + gap * (rows - 1),
+              child: grid,
+            ),
           );
         },
       ),

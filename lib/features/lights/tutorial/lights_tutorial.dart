@@ -126,7 +126,7 @@ GameTutorial lightsTutorial() => GameTutorial(
       demo: (context, t) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _board(context, lit: (r, c) => false),
+          Flexible(child: _board(context, lit: (r, c) => false)),
           const SizedBox(height: 14),
           _stars(context, t),
         ],

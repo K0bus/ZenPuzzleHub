@@ -125,43 +125,48 @@ GameTutorial sudokuTutorial() {
           final press = t < 0.45
               ? demoPhase(t, 0.15, 0.3)
               : demoPhase(t, 0.5, 0.65);
-          return SizedBox(
-            width: _gridWidth,
-            height: _gridWidth + 8 + 28,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Column(
-                  children: [
-                    _board(
-                      context,
-                      shown: (r, col) => r == 0 && col == 3
-                          ? (placed ? 4 : 0)
-                          : (r == 0
-                                ? _sol[r][col]
-                                : (r + col) % 2 == 0
-                                ? _sol[r][col]
-                                : 0),
-                      tint: (r, col) =>
-                          r == 0 && col == 3 && selected ? c.accentSoft : null,
-                      ink: (r, col) => r == 0 && col == 3 ? game : null,
-                    ),
-                    const SizedBox(height: 8),
-                    _keys(
-                      context,
-                      pressed: demoPhase(t, 0.5, 0.65) > 0.4 && t < 0.85
-                          ? 4
-                          : null,
-                    ),
-                  ],
-                ),
-                DemoFingerAt(
-                  at: fingerPos,
-                  press: press,
-                  size: 28,
-                  visible: t > 0.08 && t < 0.8,
-                ),
-              ],
+          // Un peu plus haut que le cadre : réduit d'un bloc.
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: _gridWidth,
+              height: _gridWidth + 8 + 28,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Column(
+                    children: [
+                      _board(
+                        context,
+                        shown: (r, col) => r == 0 && col == 3
+                            ? (placed ? 4 : 0)
+                            : (r == 0
+                                  ? _sol[r][col]
+                                  : (r + col) % 2 == 0
+                                  ? _sol[r][col]
+                                  : 0),
+                        tint: (r, col) => r == 0 && col == 3 && selected
+                            ? c.accentSoft
+                            : null,
+                        ink: (r, col) => r == 0 && col == 3 ? game : null,
+                      ),
+                      const SizedBox(height: 8),
+                      _keys(
+                        context,
+                        pressed: demoPhase(t, 0.5, 0.65) > 0.4 && t < 0.85
+                            ? 4
+                            : null,
+                      ),
+                    ],
+                  ),
+                  DemoFingerAt(
+                    at: fingerPos,
+                    press: press,
+                    size: 28,
+                    visible: t > 0.08 && t < 0.8,
+                  ),
+                ],
+              ),
             ),
           );
         },

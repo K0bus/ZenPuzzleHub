@@ -48,6 +48,41 @@ void main() {
     }
   });
 
+  for (final kind in GameKind.values) {
+    testWidgets('${kind.name} : la démo tient dans son cadre', (tester) async {
+      for (final step in tutorialFor(kind).steps) {
+        final demo = step.demo;
+        if (demo == null) continue;
+        for (final t in [0.0, 0.25, step.restAt, 1.0]) {
+          await tester.pumpWidget(
+            _host(
+              Center(
+                child: SizedBox(
+                  width: 316,
+                  child: DemoStage(
+                    child: Builder(builder: (context) => demo(context, t)),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final stage = tester.getRect(find.byType(DemoStage)).deflate(4);
+          // Une flèche libérée s'envole hors du cadre, c'est voulu.
+          if (kind == GameKind.arrows) continue;
+          for (final e in find.byType(DemoCell).evaluate()) {
+            final cell = tester.getRect(find.byWidget(e.widget));
+            expect(
+              stage.contains(cell.topLeft) &&
+                  stage.contains(cell.bottomRight - const Offset(.1, .1)),
+              isTrue,
+              reason: '« ${step.title} » à $t : $cell hors de $stage',
+            );
+          }
+        }
+      }
+    });
+  }
+
   testWidgets('demo_kit : grille, doigt et flèche se dessinent', (
     tester,
   ) async {
