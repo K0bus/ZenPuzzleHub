@@ -2,13 +2,14 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../engine/binary_engine.dart';
 import '../state/binary_controller.dart';
+import 'binary_effects.dart';
 
 const _sunColor = Color(0xFFF2B84B);
 const _moonColor = Color(0xFF8FA3E8);
@@ -39,237 +40,245 @@ class _BinaryGame extends StatefulWidget {
 class _BinaryGameState extends State<_BinaryGame>
     with SingleTickerProviderStateMixin {
   late final BinaryController _c = BinaryController(widget.puzzle);
-  late final AnimationController _wave = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  );
-  bool _wasOver = false;
+  late final EffectsClock _clock = EffectsClock(this)
+    ..continuous = () => _c.hint != null;
+  late final BinaryEffects _fx;
+  final _signs = _SignGlyphs();
 
   @override
   void initState() {
     super.initState();
-    _c.addListener(_onChange);
+    _fx = BinaryEffects(_clock, _c);
   }
 
-  void _onChange() {
-    if (_c.status == GameStatus.won && !_wasOver) {
-      _wasOver = true;
-      if (!MediaQuery.disableAnimationsOf(context)) _wave.forward(from: 0);
-    }
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // « Réduire les animations » : tout s'affiche directement.
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
   }
 
   @override
   void dispose() {
-    _c.removeListener(_onChange);
-    _wave.dispose();
+    _fx.dispose();
+    _clock.dispose();
+    _signs.dispose();
     _c.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => GameScaffold(
-    session: widget.session,
-    controller: _c,
-    winDelay: const Duration(milliseconds: 1000),
-    help: 'Touche pour alterner : soleil, lune, vide',
-    actions: () => [
-      GameAction(
-        icon: Icons.undo_rounded,
-        label: 'Annuler',
-        onTap: _c.canUndo ? _c.undo : null,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GameScaffold(
+      session: widget.session,
+      controller: _c,
+      winDelay: const Duration(milliseconds: 1250),
+      help: 'Touche pour alterner : soleil, lune, vide',
+      actions: () => [
+        GameAction(
+          icon: Icons.undo_rounded,
+          label: 'Annuler',
+          onTap: _c.canUndo ? _c.undo : null,
+        ),
+      ],
+      board: AspectRatio(
+        aspectRatio: 1,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final n = _c.size;
+            final cs = box.maxWidth / n;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) {
+                final col = (d.localPosition.dx / cs).floor().clamp(0, n - 1);
+                final row = (d.localPosition.dy / cs).floor().clamp(0, n - 1);
+                _c.tap(row * n + col);
+              },
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: Size.square(box.maxWidth),
+                  painter: _BinaryPainter(_c, scheme, _fx, _signs),
+                ),
+              ),
+            );
+          },
+        ),
       ),
-    ],
-    board: ListenableBuilder(
-      listenable: Listenable.merge([_c, _wave]),
-      builder: (context, _) => _Board(
-        c: _c,
-        wave: _wave.value,
-        reduced: MediaQuery.disableAnimationsOf(context),
-      ),
-    ),
-  );
+    );
+  }
 }
 
-class _Board extends StatelessWidget {
-  const _Board({required this.c, required this.wave, required this.reduced});
+/// Cache des `TextPainter` des signes « = » et « × » entre les cases.
+class _SignGlyphs {
+  final Map<String, TextPainter> _cache = {};
+
+  TextPainter get(bool same, double size, Color color) {
+    final key = '$same|${(size * 10).round()}|${color.toARGB32()}';
+    return _cache[key] ??= TextPainter(
+      text: TextSpan(
+        text: same ? '=' : '×',
+        style: TextStyle(
+          fontSize: size,
+          height: 1,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
+
+  void dispose() {
+    for (final tp in _cache.values) {
+      tp.dispose();
+    }
+    _cache.clear();
+  }
+}
+
+class _BinaryPainter extends CustomPainter {
+  _BinaryPainter(this.c, this.scheme, this.fx, this.signs)
+    : super(repaint: Listenable.merge([c, fx.clock]));
 
   final BinaryController c;
-  final double wave;
-  final bool reduced;
+  final ColorScheme scheme;
+  final BinaryEffects fx;
+  final _SignGlyphs signs;
 
-  @override
-  Widget build(BuildContext context) {
-    final n = c.size;
-    final scheme = Theme.of(context).colorScheme;
-    final hinted = c.hint?.cells.toSet() ?? const <int>{};
-    final ms = Duration(milliseconds: reduced ? 0 : 260);
-    return AspectRatio(
-      aspectRatio: 1,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final cs = box.maxWidth / n;
-          return Stack(
-            children: [
-              for (var i = 0; i < n * n; i++)
-                Positioned(
-                  left: (i % n) * cs,
-                  top: (i ~/ n) * cs,
-                  width: cs,
-                  height: cs,
-                  child: _cell(i, cs, scheme, hinted, ms),
-                ),
-              for (var i = 0; i < c.puzzle.hSigns.length; i++)
-                if (c.puzzle.hSigns[i] != 0)
-                  _sign(
-                    c.puzzle.hSigns[i],
-                    ((i % (n - 1)) + 1) * cs,
-                    ((i ~/ (n - 1)) + 0.5) * cs,
-                    cs,
-                    scheme,
-                  ),
-              for (var i = 0; i < c.puzzle.vSigns.length; i++)
-                if (c.puzzle.vSigns[i] != 0)
-                  _sign(
-                    c.puzzle.vSigns[i],
-                    ((i % n) + 0.5) * cs,
-                    ((i ~/ n) + 1) * cs,
-                    cs,
-                    scheme,
-                  ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _sign(int s, double x, double y, double cs, ColorScheme scheme) {
-    final d = cs * 0.3;
-    return Positioned(
-      left: x - d / 2,
-      top: y - d / 2,
-      width: d,
-      height: d,
-      child: IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            shape: BoxShape.circle,
-            border: Border.all(color: scheme.outlineVariant, width: 1.5),
-          ),
-          child: Center(
-            child: Text(
-              s == signSame ? '=' : '×',
-              style: TextStyle(
-                fontSize: d * 0.78,
-                height: 1,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _cell(
-    int i,
-    double cs,
-    ColorScheme scheme,
-    Set<int> hinted,
-    Duration ms,
-  ) {
-    final v = c.cells[i];
-    final given = c.isGiven(i);
-    final bad = c.conflicts.contains(i);
-    var bg = given
-        ? scheme.surfaceContainerHighest
-        : scheme.surfaceContainerHigh;
-    if (bad) bg = ZenColors.error.withValues(alpha: 0.22);
-    if (hinted.contains(i)) bg = ZenColors.amber.withValues(alpha: 0.35);
-    // Vague de victoire : chaque case gonfle un instant, en diagonale.
-    var pulse = 1.0;
-    if (wave > 0 && wave < 1) {
-      final t = (wave * 1.6 - (i % c.size + i ~/ c.size) / (c.size * 2) * 0.6)
-          .clamp(0.0, 1.0);
-      pulse = 1 + 0.14 * math.sin(t * math.pi);
-    }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => c.tap(i),
-      child: Transform.scale(
-        scale: pulse,
-        child: AnimatedContainer(
-          duration: ms,
-          curve: Curves.easeOutCubic,
-          margin: EdgeInsets.all(cs * 0.05),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(cs * 0.24),
-          ),
-          child: AnimatedSwitcher(
-            duration: ms,
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, anim) => ScaleTransition(
-              scale: anim,
-              child: FadeTransition(opacity: anim, child: child),
-            ),
-            child: v == 0
-                ? SizedBox.expand(key: ValueKey('empty$i'))
-                : SizedBox.expand(
-                    key: ValueKey('$i:$v'),
-                    child: CustomPaint(
-                      painter: _SymbolPainter(v, given: given),
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SymbolPainter extends CustomPainter {
-  _SymbolPainter(this.value, {required this.given});
-
-  final int value;
-  final bool given;
+  final Paint _fill = Paint();
+  final Paint _ray = Paint()..strokeCap = StrokeCap.round;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final o = size.center(Offset.zero);
+    final clock = fx.clock;
+    final n = c.size;
+    final cs = size.width / n;
+    final hinted = fx.hinted;
+    final hintAlpha = 0.22 + 0.13 * fx.hintPulse;
+    final wave = clock.phase(fx.wonAt, BinaryEffects.winSeconds);
+    for (var i = 0; i < n * n; i++) {
+      final r = i ~/ n, col = i % n;
+      final given = c.isGiven(i);
+      var base = given
+          ? scheme.surfaceContainerHighest
+          : scheme.surfaceContainerHigh;
+      var shake = 0.0;
+      if (c.conflicts.contains(i)) {
+        final p = clock.phase(fx.conflictAt[i], BinaryEffects.conflictSeconds);
+        base = Color.lerp(
+          base,
+          ZenColors.error.withValues(alpha: 0.22),
+          Curves.easeOutCubic.transform(p),
+        )!;
+        shake = math.sin(p * math.pi * 6) * (1 - p) * cs * 0.05;
+      }
+      if (hinted.contains(i)) {
+        base = ZenColors.amber.withValues(alpha: hintAlpha);
+      }
+      // Vague de victoire : chaque case gonfle un instant, en diagonale.
+      var pulse = 1.0;
+      if (wave > 0 && wave < 1) {
+        final t = (wave * 1.6 - (col + r) / (n * 2) * 0.6).clamp(0.0, 1.0);
+        pulse = 1 + 0.14 * math.sin(t * math.pi);
+      }
+      final center = Offset((col + 0.5) * cs + shake, (r + 0.5) * cs);
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(pulse);
+      final m = cs * 0.05;
+      final side = cs - 2 * m;
+      final rect = Rect.fromLTWH(-side / 2, -side / 2, side, side);
+      _fill.color = base;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(cs * 0.24)),
+        _fill,
+      );
+      final gone = fx.goneValue[i];
+      if (gone != null) {
+        final p = clock.phase(fx.goneAt[i], BinaryEffects.popSeconds);
+        if (p < 1) {
+          final k = 1 - Curves.easeIn.transform(p);
+          _symbol(canvas, gone, side, k, k);
+        }
+      }
+      final v = c.cells[i];
+      if (v != 0) {
+        final p = clock.phase(fx.setAt[i], BinaryEffects.popSeconds);
+        final k = Curves.easeOutBack.transform(p);
+        _symbol(canvas, v, side, k, k.clamp(0.0, 1.0));
+      }
+      canvas.restore();
+    }
+    _drawSigns(canvas, n, cs);
+  }
+
+  /// Soleil ou lune centrés sur l'origine, dans une case de côté [s].
+  void _symbol(Canvas canvas, int value, double s, double scale, double a) {
+    if (scale <= 0 || a <= 0) return;
+    canvas.save();
+    canvas.scale(scale);
     if (value == sun) {
-      final paint = Paint()..color = _sunColor;
-      canvas.drawCircle(o, s * 0.2, paint);
-      final ray = Paint()
-        ..color = _sunColor
-        ..strokeWidth = s * 0.06
-        ..strokeCap = StrokeCap.round;
+      final color = _sunColor.withValues(alpha: a);
+      _fill.color = color;
+      canvas.drawCircle(Offset.zero, s * 0.2, _fill);
+      _ray
+        ..color = color
+        ..strokeWidth = s * 0.06;
       for (var k = 0; k < 8; k++) {
-        final a = k * math.pi / 4;
-        final d = Offset(math.cos(a), math.sin(a));
-        canvas.drawLine(o + d * (s * 0.3), o + d * (s * 0.38), ray);
+        final ang = k * math.pi / 4;
+        final d = Offset(math.cos(ang), math.sin(ang));
+        canvas.drawLine(d * (s * 0.3), d * (s * 0.38), _ray);
       }
     } else {
-      final disc = Path()..addOval(Rect.fromCircle(center: o, radius: s * 0.3));
+      final disc = Path()
+        ..addOval(Rect.fromCircle(center: Offset.zero, radius: s * 0.3));
       final bite = Path()
         ..addOval(
           Rect.fromCircle(
-            center: o + Offset(s * 0.13, -s * 0.08),
+            center: Offset(s * 0.13, -s * 0.08),
             radius: s * 0.26,
           ),
         );
+      _fill.color = _moonColor.withValues(alpha: a);
       canvas.drawPath(
         Path.combine(PathOperation.difference, disc, bite),
-        Paint()..color = _moonColor,
+        _fill,
       );
+    }
+    canvas.restore();
+  }
+
+  void _drawSigns(Canvas canvas, int n, double cs) {
+    for (var i = 0; i < c.puzzle.hSigns.length; i++) {
+      final s = c.puzzle.hSigns[i];
+      if (s == 0) continue;
+      final x = ((i % (n - 1)) + 1) * cs;
+      _sign(canvas, s, x, ((i ~/ (n - 1)) + 0.5) * cs, cs);
+    }
+    for (var i = 0; i < c.puzzle.vSigns.length; i++) {
+      final s = c.puzzle.vSigns[i];
+      if (s == 0) continue;
+      _sign(canvas, s, ((i % n) + 0.5) * cs, ((i ~/ n) + 1) * cs, cs);
     }
   }
 
+  void _sign(Canvas canvas, int s, double x, double y, double cs) {
+    final d = cs * 0.3;
+    final at = Offset(x, y);
+    _fill.color = scheme.surface;
+    canvas.drawCircle(at, d / 2, _fill);
+    _ray
+      ..color = scheme.outlineVariant
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(at, d / 2 - 0.75, _ray);
+    _ray.style = PaintingStyle.fill;
+    final tp = signs.get(s == signSame, d * 0.78, scheme.onSurfaceVariant);
+    tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
+  }
+
   @override
-  bool shouldRepaint(_SymbolPainter old) =>
-      old.value != value || old.given != given;
+  bool shouldRepaint(_BinaryPainter old) =>
+      old.c != c || old.scheme != scheme || old.fx != fx;
 }

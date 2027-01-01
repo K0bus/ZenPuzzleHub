@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/tents_engine.dart';
 import '../state/tents_controller.dart';
+import 'tents_effects.dart';
 import 'tents_glyphs.dart';
 
 class TentsScreen extends StatelessWidget {
@@ -46,6 +50,8 @@ class _TentsGameState extends State<_TentsGame> {
   Widget build(BuildContext context) => GameScaffold(
     session: widget.session,
     controller: _c,
+    // Laisse la vague de victoire se jouer avant la carte de fin.
+    winDelay: const Duration(milliseconds: 1100),
     help: 'Touche : tente · encore : herbe · glisse pour semer de l’herbe',
     progress: (_) => ProgressLine(
       label: '${_c.tents.length} / ${widget.puzzle.treeCount} tentes',
@@ -58,115 +64,89 @@ class _TentsGameState extends State<_TentsGame> {
         onTap: _c.canUndo ? _c.undo : null,
       ),
     ],
-    board: ListenableBuilder(
-      listenable: _c,
-      builder: (context, _) => _Board(c: _c),
-    ),
+    board: _Board(c: _c),
   );
 }
 
-class _Board extends StatelessWidget {
+class _Board extends StatefulWidget {
   const _Board({required this.c});
 
   final TentsController c;
 
   @override
+  State<_Board> createState() => _BoardState();
+}
+
+class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
+  late final EffectsClock _clock = EffectsClock(this)
+    ..continuous = () => widget.c.hint != null;
+  late final TentsEffects _fx;
+  final _labels = _Labels();
+
+  /// Case touchée au début d'un geste (départ d'un glissé).
+  int? _down;
+
+  @override
+  void initState() {
+    super.initState();
+    _fx = TentsEffects(_clock, widget.c);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // « Réduire les animations » : tout s'affiche directement.
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
+  void dispose() {
+    _fx.dispose();
+    _clock.dispose();
+    _labels.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final c = widget.c;
     final n = c.size;
     final scheme = Theme.of(context).colorScheme;
-    final hinted = c.hint?.cells.toSet() ?? const <int>{};
-    final dur = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 260);
     return AspectRatio(
       aspectRatio: 1,
       child: LayoutBuilder(
         builder: (context, box) {
           final cs = box.maxWidth / (n + 1);
+          // La grille commence une case plus bas (nombres de colonnes).
           int? cellAt(Offset p) {
-            final col = (p.dx / cs).floor(), row = (p.dy / cs).floor();
+            final col = (p.dx / cs).floor(), row = (p.dy / cs).floor() - 1;
             if (col < 0 || row < 0 || col >= n || row >= n) return null;
             return row * n + col;
           }
 
-          int? down;
-          return Stack(
-            children: [
-              // Nombres de colonnes.
-              for (var col = 0; col < n; col++)
-                Positioned(
-                  left: cs * col,
-                  top: 0,
-                  width: cs,
-                  height: cs,
-                  child: _Count(
-                    value: c.puzzle.colCounts[col],
-                    done: c.colDone(col),
-                    over: c.colOver(col),
-                    dur: dur,
-                  ),
-                ),
-              for (var row = 0; row < n; row++)
-                Positioned(
-                  left: cs * n,
-                  top: cs * (row + 1),
-                  width: cs,
-                  height: cs,
-                  child: _Count(
-                    value: c.puzzle.rowCounts[row],
-                    done: c.rowDone(row),
-                    over: c.rowOver(row),
-                    dur: dur,
-                  ),
-                ),
-              Positioned(
-                left: 0,
-                top: cs,
-                width: cs * n,
-                height: cs * n,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onPanDown: (d) => down = cellAt(d.localPosition),
-                  onTapUp: (d) {
-                    final i = cellAt(d.localPosition);
-                    if (i != null) c.tap(i);
-                  },
-                  onPanStart: (_) {
-                    final i = down;
-                    if (i != null) c.dragStart(i);
-                  },
-                  onPanUpdate: (d) {
-                    final i = cellAt(d.localPosition);
-                    if (i != null) c.dragOver(i);
-                  },
-                  onPanEnd: (_) => c.dragEnd(),
-                  onPanCancel: () {},
-                  child: Column(
-                    children: [
-                      for (var row = 0; row < n; row++)
-                        Expanded(
-                          child: Row(
-                            children: [
-                              for (var col = 0; col < n; col++)
-                                Expanded(
-                                  child: _Cell(
-                                    cs: cs,
-                                    tree: c.isTree(row * n + col),
-                                    mark: c.marks[row * n + col],
-                                    conflict: c.hasConflict(row * n + col),
-                                    hinted: hinted.contains(row * n + col),
-                                    dur: dur,
-                                    scheme: scheme,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanDown: (d) => _down = cellAt(d.localPosition),
+            onTapUp: (d) {
+              final i = cellAt(d.localPosition);
+              if (i != null) c.tap(i);
+            },
+            onPanStart: (_) {
+              final i = _down;
+              if (i != null) c.dragStart(i);
+            },
+            onPanUpdate: (d) {
+              final i = cellAt(d.localPosition);
+              if (i != null) c.dragOver(i);
+            },
+            onPanEnd: (_) => c.dragEnd(),
+            onPanCancel: () {},
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: Size.square(box.maxWidth),
+                painter: _TentsPainter(c, scheme, _fx, _labels),
               ),
-            ],
+            ),
           );
         },
       ),
@@ -174,131 +154,212 @@ class _Board extends StatelessWidget {
   }
 }
 
-class _Cell extends StatelessWidget {
-  const _Cell({
-    required this.cs,
-    required this.tree,
-    required this.mark,
-    required this.conflict,
-    required this.hinted,
-    required this.dur,
-    required this.scheme,
-  });
+/// Cache des `TextPainter` des nombres : un par (texte, taille, couleur).
+class _Labels {
+  final Map<String, TextPainter> _cache = {};
 
-  final double cs;
-  final bool tree;
-  final TentMark mark;
-  final bool conflict;
-  final bool hinted;
-  final Duration dur;
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    var bg = tree
-        ? scheme.surfaceContainerLow
-        : mark == TentMark.grass
-        ? Color.alphaBlend(
-            ZenColors.jade.withValues(alpha: 0.08),
-            scheme.surfaceContainerLow,
-          )
-        : scheme.surfaceContainerHigh;
-    if (conflict) bg = ZenColors.error.withValues(alpha: 0.28);
-    if (hinted) bg = ZenColors.amber.withValues(alpha: 0.35);
-    return AnimatedContainer(
-      duration: dur,
-      curve: Curves.easeOutCubic,
-      margin: EdgeInsets.all(cs * 0.04),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(cs * 0.2),
+  TextPainter get(String s, double size, Color color) {
+    final key = '$s|${(size * 10).round()}|${color.toARGB32()}';
+    final hit = _cache[key];
+    if (hit != null) return hit;
+    if (_cache.length > 200) _clear();
+    return _cache[key] = TextPainter(
+      text: TextSpan(
+        text: s,
+        style: TextStyle(
+          color: color,
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+        ),
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (tree)
-            Padding(
-              padding: EdgeInsets.all(cs * 0.04),
-              child: const CustomPaint(painter: GlyphPainter(Glyph.tree)),
-            ),
-          if (!tree)
-            AnimatedScale(
-              scale: mark == TentMark.grass ? 1 : 0,
-              duration: dur,
-              curve: Curves.easeOutBack,
-              child: Padding(
-                padding: EdgeInsets.all(cs * 0.2),
-                child: const CustomPaint(painter: GlyphPainter(Glyph.grass)),
-              ),
-            ),
-          if (!tree)
-            AnimatedScale(
-              scale: mark == TentMark.tent ? 1 : 0,
-              duration: dur,
-              curve: Curves.easeOutBack,
-              child: Padding(
-                padding: EdgeInsets.all(cs * 0.1),
-                child: CustomPaint(
-                  painter: GlyphPainter(
-                    Glyph.tent,
-                    color: conflict ? ZenColors.error : ZenColors.amber,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+      textDirection: TextDirection.ltr,
+    )..layout();
   }
+
+  void _clear() {
+    for (final tp in _cache.values) {
+      tp.dispose();
+    }
+    _cache.clear();
+  }
+
+  void dispose() => _clear();
 }
 
-/// Nombre de tentes attendu : passe au vert une fois atteint.
-class _Count extends StatelessWidget {
-  const _Count({
-    required this.value,
-    required this.done,
-    required this.over,
-    required this.dur,
-  });
+class _TentsPainter extends CustomPainter {
+  _TentsPainter(this.c, this.scheme, this.fx, this.labels)
+    : super(repaint: Listenable.merge([c, fx.clock]));
 
-  final int value;
-  final bool done;
-  final bool over;
-  final Duration dur;
+  final TentsController c;
+  final ColorScheme scheme;
+  final TentsEffects fx;
+  final _Labels labels;
+
+  final Paint _fill = Paint();
+  final Paint _ring = Paint()..style = PaintingStyle.stroke;
+
+  late final Color _treeBg = scheme.surfaceContainerLow;
+  late final Color _emptyBg = scheme.surfaceContainerHigh;
+  late final Color _grassBg = Color.alphaBlend(
+    ZenColors.jade.withValues(alpha: 0.08),
+    scheme.surfaceContainerLow,
+  );
+
+  /// Échelle (0..1+) du symbole [mark] de la case [i] : pose en rebond,
+  /// retrait en fondu de sortie.
+  double _pose(int i, TentMark mark, Map<int, double> at) {
+    final clock = fx.clock;
+    if (c.marks[i] == mark) {
+      final p = clock.phase(at[i], TentsEffects.poseSeconds);
+      return Curves.easeOutBack.transform(p);
+    }
+    if (fx.goneMark[i] == mark) {
+      final p = clock.phase(fx.goneAt[i], TentsEffects.poseSeconds);
+      return 1 - Curves.easeOutCubic.transform(p);
+    }
+    return 0;
+  }
+
+  /// Dessine [glyph] centré dans [box], à l'échelle [scale].
+  void _glyph(
+    Canvas canvas,
+    Rect box,
+    Glyph glyph,
+    double scale, {
+    Color? color,
+    double dx = 0,
+  }) {
+    if (scale <= 0) return;
+    canvas.save();
+    canvas.translate(box.center.dx + dx, box.center.dy);
+    if (scale != 1) canvas.scale(scale);
+    canvas.translate(-box.width / 2, -box.height / 2);
+    paintGlyph(canvas, box.size, glyph, color: color);
+    canvas.restore();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final s = box.maxWidth;
-        return Center(
-          child: AnimatedContainer(
-            duration: dur,
-            curve: Curves.easeOutCubic,
-            width: s * 0.72,
-            height: s * 0.72,
-            decoration: BoxDecoration(
-              color: done ? ZenColors.jade : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: AnimatedDefaultTextStyle(
-              duration: dur,
-              style: TextStyle(
-                fontSize: s * 0.4,
-                fontWeight: FontWeight.w700,
-                color: done
-                    ? const Color(0xFF04140F)
-                    : over
-                    ? ZenColors.error
-                    : scheme.onSurfaceVariant,
-              ),
-              child: Text('$value'),
-            ),
-          ),
-        );
-      },
-    );
+  void paint(Canvas canvas, Size size) {
+    final clock = fx.clock;
+    final n = c.size;
+    final cs = size.width / (n + 1);
+    final wonAt = fx.wonAt;
+    final stagger = TentsEffects.winStagger(n);
+    double winOf(int row) {
+      if (wonAt == null || !clock.enabled) return 0;
+      final local =
+          (clock.now - wonAt - row * stagger) / TentsEffects.winPulseSeconds;
+      return local <= 0 || local >= 1 ? 0 : math.sin(math.pi * local);
+    }
+
+    final hintAlpha = 0.22 + 0.2 * fx.hintPulse;
+    for (var i = 0; i < n * n; i++) {
+      final r = i ~/ n, col = i % n;
+      final cell = Rect.fromLTWH(col * cs, (r + 1) * cs, cs, cs);
+      final inner = cell.deflate(cs * 0.04);
+      final tree = c.isTree(i);
+      final conflict = c.hasConflict(i);
+      var bg = _treeBg;
+      if (!tree) {
+        final grass = math.min(1.0, _pose(i, TentMark.grass, fx.grassAt));
+        bg = Color.lerp(_emptyBg, _grassBg, grass)!;
+      }
+      if (conflict) bg = ZenColors.error.withValues(alpha: 0.28);
+      if (fx.hinted.contains(i)) {
+        bg = ZenColors.amber.withValues(alpha: hintAlpha);
+      }
+      final win = winOf(r);
+      if (win > 0) {
+        bg = Color.alphaBlend(ZenColors.jade.withValues(alpha: 0.3 * win), bg);
+      }
+      _fill.color = bg;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(inner, Radius.circular(cs * 0.2)),
+        _fill,
+      );
+      if (tree) {
+        _glyph(canvas, inner.deflate(cs * 0.04), Glyph.tree, 1);
+        continue;
+      }
+      _glyph(
+        canvas,
+        inner.deflate(cs * 0.2),
+        Glyph.grass,
+        _pose(i, TentMark.grass, fx.grassAt),
+      );
+      final shake = clock.phase(fx.shakeAt[i], TentsEffects.shakeSeconds);
+      final dx = conflict
+          ? math.sin(shake * math.pi * 6) * (1 - shake) * cs * 0.07
+          : 0.0;
+      _glyph(
+        canvas,
+        inner.deflate(cs * 0.1),
+        Glyph.tent,
+        _pose(i, TentMark.tent, fx.tentAt) * (1 + 0.12 * win),
+        color: conflict ? ZenColors.error : ZenColors.amber,
+        dx: dx,
+      );
+    }
+
+    for (var col = 0; col < n; col++) {
+      _count(
+        canvas,
+        Offset((col + 0.5) * cs, cs / 2),
+        cs,
+        c.puzzle.colCounts[col],
+        n + col,
+        done: c.colDone(col),
+        over: c.colOver(col),
+      );
+    }
+    for (var r = 0; r < n; r++) {
+      _count(
+        canvas,
+        Offset((n + 0.5) * cs, (r + 1.5) * cs),
+        cs,
+        c.puzzle.rowCounts[r],
+        r,
+        done: c.rowDone(r),
+        over: c.rowOver(r),
+      );
+    }
   }
+
+  /// Nombre de tentes attendu : passe au vert une fois atteint, avec un halo.
+  void _count(
+    Canvas canvas,
+    Offset center,
+    double cs,
+    int value,
+    int key, {
+    required bool done,
+    required bool over,
+  }) {
+    final clock = fx.clock;
+    final t = clock.phase(fx.countAt[key], TentsEffects.poseSeconds);
+    final p = Curves.easeOutCubic.transform(t);
+    final k = ((done ? p : 1 - p) * 8).round() / 8;
+    if (k > 0) {
+      _fill.color = ZenColors.jade.withValues(alpha: k);
+      canvas.drawCircle(center, cs * 0.36, _fill);
+    }
+    final halo = clock.phase(fx.haloAt[key], TentsEffects.haloSeconds);
+    if (clock.enabled && halo > 0 && halo < 1) {
+      _ring
+        ..color = ZenColors.jade.withValues(alpha: 0.6 * (1 - halo))
+        ..strokeWidth = cs * 0.05;
+      canvas.drawCircle(center, cs * (0.36 + 0.22 * halo), _ring);
+    }
+    final base = over ? ZenColors.error : scheme.onSurfaceVariant;
+    final tp = labels.get(
+      '$value',
+      cs * 0.4,
+      Color.lerp(base, const Color(0xFF04140F), k)!,
+    );
+    tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(_TentsPainter old) =>
+      old.c != c || old.scheme != scheme || old.fx != fx;
 }
