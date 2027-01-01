@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -189,4 +191,40 @@ void main() {
     expect(claimed, contains(recent));
     expect(claimed, isNot(contains('d:2020-01-01:pebbles')));
   });
+
+  test(
+    'mise à jour en cours de journée : aujourd’hui compte comme joué',
+    () async {
+      // Progression écrite par la version précédente, sans compteurs variés.
+      final day = dateKey(today()), week = dateKey(weekStart(today()));
+      SharedPreferences.setMockInitialValues({
+        ProgressController.storageKey: jsonEncode({
+          'pebbles': 50,
+          'lastPlay': day,
+          'streak': 1,
+          'dayKey': day,
+          'dayEarned': 10,
+          'weekKey': week,
+          'weekEarned': 10,
+          'weekWins': {'kings': 1},
+        }),
+      });
+      final c = ProviderContainer(
+        overrides: [
+          prefsStoreProvider.overrideWithValue(await PrefsStore.open()),
+        ],
+      );
+      addTearDown(c.dispose);
+      for (var i = 0; i < 2; i++) {
+        c
+            .read(progressProvider.notifier)
+            .recordWin(
+              GameSession.free(GameKind.kings, Difficulty.easy, 'standard'),
+              const Duration(seconds: 40),
+              perfect: true,
+            );
+      }
+      expect(c.read(progressProvider).weekCount(Tally.days, today()), 1);
+    },
+  );
 }

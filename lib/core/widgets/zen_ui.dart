@@ -27,7 +27,11 @@ class ZenCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final card = AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      // Sans couleur imposée, la carte suit le thème, déjà animé : une seconde
+      // animation la ferait courir après lui, texte clair sur fond clair.
+      duration: color == null && borderColor == null
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       padding: padding,
       decoration: BoxDecoration(
         color: color ?? scheme.surfaceContainer,

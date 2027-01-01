@@ -324,10 +324,7 @@ class StatsController extends Notifier<Stats> {
         ),
       },
       activeDays: {...state.activeDays, dayNumber(now)},
-      dayWins: {
-        ...state.dayWins,
-        dayNumber(now): (state.dayWins[dayNumber(now)] ?? 0) + 1,
-      },
+      dayWins: {...state.dayWins, dayNumber(now): state.winsOn(now) + 1},
     );
     if (dailyToday >= GameKind.ordered.length) {
       next = next.copyWith(fullDays: {...next.fullDays, dayNumber(now)});
