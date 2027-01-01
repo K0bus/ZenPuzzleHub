@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
@@ -36,7 +37,8 @@ class _LightsGame extends StatefulWidget {
 }
 
 class _LightsGameState extends State<_LightsGame> {
-  late final LightsController _c = LightsController(widget.puzzle);
+  late final LightsController _c = LightsController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -111,6 +113,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           return Semantics(
             label: 'Plateau de lumières',
             child: GestureDetector(
+              // Chaque case a sa propre action (semanticsBuilder du peintre).
+              excludeFromSemantics: true,
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) {
                 final col = (d.localPosition.dx / cs).floor();
@@ -119,9 +123,14 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
                 c.tap(r * c.size + col);
               },
               child: RepaintBoundary(
-                child: CustomPaint(
-                  size: Size.square(side),
-                  painter: _LightsPainter(c, scheme, _fx),
+                // Un nouveau peintre à chaque coup, pour que les libellés
+                // d'accessibilité suivent l'état.
+                child: ListenableBuilder(
+                  listenable: c,
+                  builder: (context, _) => CustomPaint(
+                    size: Size.square(side),
+                    painter: _LightsPainter(c, scheme, _fx),
+                  ),
                 ),
               ),
             ),
@@ -180,6 +189,29 @@ class _LightsPainter extends CustomPainter {
       canvas.restore();
     }
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / n;
+    return [
+      for (var i = 0; i < n * n; i++)
+        CustomPainterSemantics(
+          rect: Rect.fromLTWH(i % n * cs, i ~/ n * cs, cs, cs),
+          properties: SemanticsProperties(
+            label:
+                'ligne ${i ~/ n + 1}, colonne ${i % n + 1}, '
+                '${c.lit[i] ? 'allumée' : 'éteinte'}',
+            button: true,
+            textDirection: TextDirection.ltr,
+            onTap: () => c.tap(i),
+          ),
+        ),
+    ];
+  };
+
+  @override
+  bool shouldRebuildSemantics(_LightsPainter old) => true;
 
   @override
   bool shouldRepaint(_LightsPainter old) =>

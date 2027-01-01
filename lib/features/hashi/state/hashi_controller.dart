@@ -21,6 +21,49 @@ class HashiController extends GameController {
 
   bool get canUndo => _history.isNotEmpty && !isOver;
 
+  @override
+  int get fingerprint => gridHash([
+    puzzle.width,
+    puzzle.height,
+    for (final i in puzzle.islands) ...[i.x, i.y, i.n],
+    for (final e in puzzle.edges) ...[e.a, e.b],
+    ...puzzle.solution,
+  ]);
+
+  @override
+  Map<String, dynamic> saveState() => {
+    'counts': counts.join(),
+    'undo': [
+      for (final (e, before) in _history) ...[e, before],
+    ],
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final saved = [
+      for (final ch in (json['counts'] as String).split('')) int.parse(ch),
+    ];
+    final flat = (json['undo'] as List).cast<int>();
+    final moves = [
+      for (var i = 0; i < flat.length; i += 2) (flat[i], flat[i + 1]),
+    ];
+    if (saved.length != counts.length ||
+        saved.any((n) => n > 2) ||
+        moves.any((m) => m.$2 < 0 || m.$2 > 2)) {
+      throw const FormatException('ponts');
+    }
+    // Tout annuler doit ramener à la grille vide.
+    final check = List.of(saved);
+    for (final (e, before) in moves.reversed) {
+      check[e] = before;
+    }
+    if (check.any((n) => n != 0)) throw const FormatException('historique');
+    counts.setAll(0, saved);
+    _history
+      ..clear()
+      ..addAll(moves);
+  }
+
   List<int> get degrees => HashiEngine.degrees(puzzle, counts);
 
   /// Île comblée (exactement son nombre de ponts).

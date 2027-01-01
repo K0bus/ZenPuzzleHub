@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
+import '../../../core/feedback/feedback_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
@@ -36,7 +38,8 @@ class _HashiGame extends StatefulWidget {
 }
 
 class _HashiGameState extends State<_HashiGame> {
-  late final HashiController _c = HashiController(widget.puzzle);
+  late final HashiController _c = HashiController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -85,6 +88,7 @@ class _Board extends StatefulWidget {
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   late final EffectsClock _clock = EffectsClock(this);
   late final HashiEffects _fx;
+  final _labels = _Labels();
 
   int? _selected;
   int? _dragFrom;
@@ -111,6 +115,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   void dispose() {
     c.removeListener(_onChange);
     _clock.dispose();
+    _labels.dispose();
     super.dispose();
   }
 
@@ -164,8 +169,10 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     if (i != null) {
       final sel = _selected;
       if (sel == null || sel == i) {
+        Haptics.tap();
         setState(() => _selected = sel == i ? null : i);
       } else if (!c.cycleBetween(sel, i)) {
+        Haptics.tap();
         setState(() => _selected = i);
       }
       return;
@@ -183,18 +190,25 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     if (c.isOver) return;
     _dragFrom = _islandAt(p, reach: 0.7);
     _dragPos = p;
-    if (_dragFrom != null) setState(() => _selected = null);
+    if (_dragFrom != null) {
+      Haptics.tap();
+      setState(() => _selected = null);
+    }
   }
 
-  void _panUpdate(Offset p) {
+  void _panUpdate(Offset p, Offset delta) {
     final from = _dragFrom;
     if (from == null) return;
-    final to = _islandAt(p);
-    if (to != null && to != from && c.cycleBetween(from, to)) {
-      _dragFrom = null;
-      _dragPos = null;
-      setState(() {});
-      return;
+    // On parcourt le segment : un geste rapide ne saute pas l'île visée.
+    final steps = (delta.distance / (_cell / 2)).ceil().clamp(1, 100);
+    for (var k = 1; k <= steps; k++) {
+      final to = _islandAt(p - delta * (1 - k / steps));
+      if (to != null && to != from && c.cycleBetween(from, to)) {
+        _dragFrom = null;
+        _dragPos = null;
+        setState(() {});
+        return;
+      }
     }
     setState(() => _dragPos = p);
   }
@@ -219,8 +233,11 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _tap(d.localPosition),
+            // Le glisser part de l'île touchée, pas d'après le seuil (plus
+            // large qu'une case sur les grandes grilles).
+            dragStartBehavior: DragStartBehavior.down,
             onPanStart: (d) => _panStart(d.localPosition),
-            onPanUpdate: (d) => _panUpdate(d.localPosition),
+            onPanUpdate: (d) => _panUpdate(d.localPosition, d.delta),
             onPanEnd: (_) => _panEnd(),
             onPanCancel: _panEnd,
             child: RepaintBoundary(
@@ -234,6 +251,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
                   dragFrom: _dragFrom,
                   dragPos: _dragPos,
                   scheme: scheme,
+                  labels: _labels,
                   repaint: Listenable.merge([c, _clock]),
                 ),
               ),
@@ -242,6 +260,37 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         },
       ),
     );
+  }
+}
+
+/// Cache des `TextPainter` des nombres : un par (texte, taille, couleur), donc
+/// renouvelé de lui-même quand le thème ou la taille change.
+class _Labels {
+  final Map<(String, double, int), TextPainter> _cache = {};
+
+  TextPainter get(String s, double size, Color color) {
+    final key = (s, size, color.toARGB32());
+    final hit = _cache[key];
+    if (hit != null) return hit;
+    if (_cache.length > 200) dispose();
+    return _cache[key] = TextPainter(
+      text: TextSpan(
+        text: s,
+        style: TextStyle(
+          color: color,
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
+
+  void dispose() {
+    for (final tp in _cache.values) {
+      tp.dispose();
+    }
+    _cache.clear();
   }
 }
 
@@ -255,6 +304,7 @@ class _HashiPainter extends CustomPainter {
     required this.dragFrom,
     required this.dragPos,
     required this.scheme,
+    required this.labels,
   }) : super(repaint: repaint);
 
   final HashiController c;
@@ -264,6 +314,7 @@ class _HashiPainter extends CustomPainter {
   final int? dragFrom;
   final Offset? dragPos;
   final ColorScheme scheme;
+  final _Labels labels;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -405,21 +456,15 @@ class _HashiPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = i == selected || i == dragFrom ? 3 : 2,
       );
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${isl.n}',
-          style: TextStyle(
-            fontSize: cs * 0.42,
-            fontWeight: FontWeight.w700,
-            color: Color.lerp(
-              excess ? ZenColors.error : scheme.onSurface,
-              const Color(0xFF04140F),
-              g,
-            ),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final tp = labels.get(
+        '${isl.n}',
+        cs * 0.42,
+        Color.lerp(
+          excess ? ZenColors.error : scheme.onSurface,
+          const Color(0xFF04140F),
+          g,
+        )!,
+      );
       tp.paint(canvas, o - Offset(tp.width / 2, tp.height / 2));
     }
   }
