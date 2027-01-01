@@ -228,8 +228,8 @@ class _DailyCalendarState extends ConsumerState<DailyCalendar> {
   }
 }
 
-/// Le défi d'un jeu pour un jour donné : plein s'il est terminé, sinon en
-/// retrait et jouable.
+/// Le défi d'un jeu pour un jour donné : jouable, ou coché et en retrait s'il
+/// est terminé.
 class _DayGame extends StatelessWidget {
   const _DayGame({
     required this.kind,
@@ -242,16 +242,45 @@ class _DayGame extends StatelessWidget {
   final VoidCallback onPlay;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: kind.title,
-    excludeFromSemantics: true,
-    child: Pressable(
-      semanticLabel: '${kind.title}, ${done ? 'terminé' : 'à faire'}',
-      onTap: done ? null : onPlay,
-      child: Opacity(
-        opacity: done ? 1 : 0.38,
-        child: GameArt(kind: kind, size: 48),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: kind.title,
+      excludeFromSemantics: true,
+      child: Pressable(
+        semanticLabel: '${kind.title}, ${done ? 'terminé' : 'à faire'}',
+        onTap: done ? null : onPlay,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Opacity(
+              opacity: done ? 0.45 : 1,
+              child: GameArt(kind: kind, size: 48),
+            ),
+            if (done)
+              Positioned(
+                right: -4,
+                bottom: -4,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: scheme.secondary,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: scheme.surfaceContainer,
+                      width: 2,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 14,
+                    color: scheme.onSecondary,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
