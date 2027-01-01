@@ -152,8 +152,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       expect(current().pour, isNotNull);
       expect(current().pourT, inExclusiveRange(0, 1));
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pump(const Duration(milliseconds: 50));
+      // Le ticker borne chaque image à 50 ms : on avance par petits pas.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       expect(current().pour, isNull);
     }
     await tester.tap(find.text('Formes'));
