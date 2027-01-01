@@ -286,4 +286,24 @@ void main() {
     expect(s.winsOn(today()), 4);
     expect(s.winsOn(dayBefore(today())), 0);
   });
+
+  test('une victoire s’ajoute à un jour connu seulement comme joué', () async {
+    // Stats écrites par la version précédente, sans compteur par jour.
+    final c = await container({
+      StatsController.key: jsonEncode({
+        'v': 1,
+        'days': [dayNumber(today())],
+      }),
+    });
+    addTearDown(c.dispose);
+    expect(c.read(statsProvider).winsOn(today()), 1);
+    c
+        .read(progressProvider.notifier)
+        .recordWin(
+          GameSession.free(GameKind.kings, Difficulty.easy, 'standard'),
+          const Duration(seconds: 40),
+          perfect: true,
+        );
+    expect(c.read(statsProvider).winsOn(today()), 2);
+  });
 }

@@ -86,9 +86,6 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   late final SnapEffects _fx = SnapEffects(_clock);
   late final _NumberLabels _labels = _NumberLabels(c.puzzle.lastNumber);
 
-  /// Dernier point du geste en cours.
-  Offset? _finger;
-
   /// Date (horloge maîtresse) du dernier pas de l'animation du trait.
   double _last = 0;
   bool _won = false;
@@ -175,14 +172,13 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           // Le trait part de la case touchée, pas d'après le seuil.
           dragStartBehavior: DragStartBehavior.down,
           onPanStart: (d) {
-            _finger = d.localPosition;
             final cell = cellAt(d.localPosition);
             if (cell != null) c.start(cell);
           },
           onPanUpdate: (d) {
-            // On parcourt le segment depuis le dernier point pour ne sauter
-            // aucune case quand le doigt va vite.
-            final to = d.localPosition, from = _finger ?? to;
+            // On parcourt tout le segment pour ne sauter aucune case quand
+            // le doigt va vite. `delta` ne relie jamais deux doigts.
+            final to = d.localPosition, from = to - d.delta;
             final steps = ((to - from).distance / (cs / 8)).ceil().clamp(
               1,
               200,
@@ -194,12 +190,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
               );
               if (cell != null) c.moveTo(cell);
             }
-            _finger = to;
           },
-          onPanEnd: (_) {
-            _finger = null;
-            c.end();
-          },
+          onPanEnd: (_) => c.end(),
           onTapUp: (d) {
             final cell = cellAt(d.localPosition);
             if (cell != null) c.start(cell);
