@@ -39,6 +39,11 @@ class SudokuController extends GameController {
   int? activeDigit;
   bool notesMode = false;
 
+  /// Historique : une entrée par coup, faite de paires (case, notes d'avant).
+  /// Seules des cases vides changent : annuler les vide et rend leurs notes.
+  final List<List<int>> _undo = [];
+
+  bool get canUndo => _undo.isNotEmpty && !isOver;
   SudokuSpec get spec => puzzle.spec;
   int get size => spec.size;
   bool isGiven(int cell) => puzzle.givens[cell] != 0;
@@ -68,34 +73,40 @@ class SudokuController extends GameController {
       return;
     }
     if (notesMode) {
-      if (values[i] != 0) return;
+      _undo.add([i, notes[i]]);
       notes[i] ^= 1 << (digit - 1);
       Haptics.tap();
       notifyListeners();
       return;
     }
     if (puzzle.solution[i] != digit) {
+      // Le même chiffre refusé, retapé aussitôt, ne coûte pas deux fautes.
+      final again = errorCell == i && errorDigit == digit;
       errorCell = i;
       errorDigit = digit;
       errorSeq++;
       Haptics.error();
-      loseLife(
-        isCompatible(values, peers, i, digit)
-            ? 'Ce $digit ne tient pas : regarde ce que les cases voisines imposent.'
-            : 'Ce $digit est déjà présent dans sa ligne, sa colonne ou sa zone.',
-      );
+      final why = isCompatible(values, peers, i, digit)
+          ? 'Ce $digit ne tient pas : regarde ce que les cases voisines imposent.'
+          : 'Ce $digit est déjà présent dans sa ligne, sa colonne ou sa zone.';
+      again ? say(why) : loseLife(why);
       notifyListeners();
       return;
     }
     Haptics.tap();
     activeDigit = digit;
+    final bit = 1 << (digit - 1);
+    final entry = [i, notes[i]];
     values[i] = digit;
     lastPlaced = i;
     placeSeq++;
     notes[i] = 0;
     for (final p in peers[i]) {
-      notes[p] &= ~(1 << (digit - 1));
+      if (notes[p] & bit == 0) continue;
+      entry.addAll([p, notes[p]]);
+      notes[p] &= ~bit;
     }
+    _undo.add(entry);
     errorCell = null;
     errorDigit = null;
     hint = null;
@@ -106,9 +117,86 @@ class SudokuController extends GameController {
 
   void erase() {
     final i = selected;
-    if (isOver || i == null || isGiven(i)) return;
+    if (isOver || i == null || notes[i] == 0) return;
+    _undo.add([i, notes[i]]);
     notes[i] = 0;
+    Haptics.tap();
     notifyListeners();
+  }
+
+  /// Annule le dernier coup (chiffre, note ou effacement) ; les vies et les
+  /// fautes ne sont pas rendues.
+  void undo() {
+    if (!canUndo) return;
+    final entry = _undo.removeLast();
+    for (var k = 0; k < entry.length; k += 2) {
+      values[entry[k]] = 0;
+      notes[entry[k]] = entry[k + 1];
+    }
+    selected = entry.first;
+    errorCell = null;
+    errorDigit = null;
+    hint = null;
+    message = null;
+    Haptics.tick();
+    notifyListeners();
+  }
+
+  @override
+  int get fingerprint => gridHash([
+    size,
+    ...puzzle.givens,
+    ...puzzle.solution,
+    ...spec.regions,
+    spec.diagonals ? 1 : 0,
+    spec.antiKnight ? 1 : 0,
+  ]);
+
+  @override
+  Map<String, dynamic> saveState() => {
+    'values': List.of(values),
+    'notes': List.of(notes),
+    'undo': [for (final entry in _undo) List.of(entry)],
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final v = List<int>.from(json['values'] as List);
+    final m = List<int>.from(json['notes'] as List);
+    final undo = [
+      for (final entry in json['undo'] as List) List<int>.from(entry as List),
+    ];
+    bool isNotes(int bits) => bits >= 0 && bits < 1 << size;
+    if (v.length != values.length ||
+        m.length != notes.length ||
+        !v.contains(0)) {
+      throw const FormatException('sudoku');
+    }
+    for (var i = 0; i < v.length; i++) {
+      // Un chiffre posé est toujours juste, et sa case n'a plus de notes.
+      if (v[i] != puzzle.solution[i] && (v[i] != 0 || isGiven(i))) {
+        throw const FormatException('sudoku : chiffre');
+      }
+      if (v[i] != 0 ? m[i] != 0 : !isNotes(m[i])) {
+        throw const FormatException('sudoku : notes');
+      }
+    }
+    for (final entry in undo) {
+      if (entry.isEmpty || entry.length.isOdd) {
+        throw const FormatException('sudoku : historique');
+      }
+      for (var k = 0; k < entry.length; k += 2) {
+        final i = entry[k];
+        if (i < 0 || i >= v.length || isGiven(i) || !isNotes(entry[k + 1])) {
+          throw const FormatException('sudoku : historique');
+        }
+      }
+    }
+    values.setAll(0, v);
+    notes.setAll(0, m);
+    _undo
+      ..clear()
+      ..addAll(undo);
   }
 
   @override

@@ -37,7 +37,8 @@ class _SudokuBoardViewState extends State<SudokuBoardView>
     _clock.enabled = !MediaQuery.disableAnimationsOf(context);
     if (!_started) {
       _started = true;
-      _fx.startIntro();
+      // Une partie reprise s'affiche telle qu'on l'a laissée.
+      if (!widget.controller.resumed) _fx.startIntro();
     }
   }
 
@@ -186,6 +187,8 @@ class _SudokuPainter extends CustomPainter {
 
     final errT = clock.phase(fx.errorAt, SudokuEffects.errorSeconds);
     final sel = c.selected;
+    // Cases liées : ligne, colonne, zone, diagonales et sauts de cavalier.
+    final linked = sel == null ? const <int>{} : c.peers[sel].toSet();
     final active = c.activeDigit;
     final accent = scheme.primary;
     final hintAlpha = 0.2 + 0.15 * fx.hintPulse;
@@ -214,11 +217,8 @@ class _SudokuPainter extends CustomPainter {
       if (spec.diagonals && (r == col || r + col == n - 1)) {
         _rect(canvas, rect, fade(accent.withValues(alpha: 0.1)));
       }
-      if (sel != null && i != sel) {
-        final sr = sel ~/ n, sc = sel % n;
-        if (r == sr || col == sc || spec.regions[i] == spec.regions[sel]) {
-          _rect(canvas, rect, fade(accent.withValues(alpha: 0.07)));
-        }
+      if (linked.contains(i)) {
+        _rect(canvas, rect, fade(accent.withValues(alpha: 0.07)));
       }
       if (active != null && c.values[i] == active) {
         _rect(canvas, rect, fade(accent.withValues(alpha: 0.28)));

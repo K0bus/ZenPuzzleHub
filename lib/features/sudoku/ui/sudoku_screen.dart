@@ -34,7 +34,8 @@ class _SudokuGame extends StatefulWidget {
 }
 
 class _SudokuGameState extends State<_SudokuGame> {
-  late final SudokuController _c = SudokuController(widget.puzzle);
+  late final SudokuController _c = SudokuController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -52,6 +53,11 @@ class _SudokuGameState extends State<_SudokuGame> {
     hintFirst: false,
     showRestart: false,
     actions: () => [
+      GameAction(
+        icon: Icons.undo_rounded,
+        label: 'Annuler',
+        onTap: _c.canUndo ? _c.undo : null,
+      ),
       GameAction(
         icon: Icons.edit_outlined,
         label: 'Notes',
