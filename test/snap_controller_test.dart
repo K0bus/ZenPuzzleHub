@@ -84,6 +84,23 @@ void main() {
     expect(c.lives, 5);
   });
 
+  test('annuler rend le morceau effacé par mégarde', () {
+    final c = SnapController(_puzzle);
+    c.start(0);
+    [1, 2, 5, 4, 3].forEach(c.moveTo);
+    c.moveTo(1);
+    c.end();
+    c.undo();
+    expect(c.trail, [0, 1, 2, 5, 4, 3]);
+    c.undo();
+    expect(c.trail, [0, 1, 2, 5, 4]);
+    // Après un nouveau pas, le morceau effacé n'est plus rendu.
+    c.start(1);
+    c.moveTo(4);
+    c.undo();
+    expect(c.trail, [0, 1]);
+  });
+
   test('avancer ou reprendre le trait efface le message', () {
     final c = SnapController(_puzzle);
     drag(c, [0, 3, 4, 5, 2, 1]);

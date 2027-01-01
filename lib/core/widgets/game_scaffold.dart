@@ -153,7 +153,10 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
     }
   }
 
-  static String _stateOf(GameController c) => jsonEncode(c.snapshot()['state']);
+  /// Ce que le joueur a fait, erreurs comprises : sinon quitter la partie
+  /// rendrait les vies perdues.
+  static String _stateOf(GameController c) =>
+      jsonEncode([c.snapshot()['state'], c.mistakes, c.hintsUsed]);
 
   /// Garde la partie en cours, pour la reprendre plus tard.
   void _save() {

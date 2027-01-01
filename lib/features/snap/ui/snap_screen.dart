@@ -62,7 +62,7 @@ class _SnapGameState extends State<_SnapGame> {
       GameAction(
         icon: Icons.undo_rounded,
         label: 'Annuler',
-        onTap: _c.trail.length > 1 ? _c.undo : null,
+        onTap: _c.canUndo ? _c.undo : null,
       ),
     ],
   );

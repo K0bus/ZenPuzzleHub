@@ -15,6 +15,17 @@ class SnapController extends GameController {
   /// Trait au début du geste en cours (`null` : pas de geste).
   List<int>? _before;
 
+  /// Dernier morceau effacé en repassant sur le trait : Annuler le rend, car
+  /// le doigt croise parfois le trait sans le vouloir.
+  List<int> _cut = const [];
+
+  void _truncate(int at) {
+    if (at + 1 == trail.length) return;
+    // Un simple pas en arrière est voulu : rien à rendre.
+    _cut = trail.length - at > 2 ? trail.sublist(at + 1) : const [];
+    trail.removeRange(at + 1, trail.length);
+  }
+
   int get size => puzzle.size;
 
   @override
@@ -76,7 +87,7 @@ class SnapController extends GameController {
     _before = List.of(trail);
     final at = trail.indexOf(cell);
     if (at >= 0) {
-      trail.removeRange(at + 1, trail.length);
+      _truncate(at);
     } else if (puzzle.numbers[cell] == 1) {
       trail
         ..clear()
@@ -99,12 +110,13 @@ class SnapController extends GameController {
     hint = null;
     message = null;
     if (at >= 0) {
-      trail.removeRange(at + 1, trail.length);
+      _truncate(at);
       Haptics.tick();
       notifyListeners();
       return;
     }
     trail.add(cell);
+    _cut = const [];
     Haptics.tap();
     if (trail.length == size * size && _lastNumber == puzzle.lastNumber) {
       win();
@@ -112,10 +124,17 @@ class SnapController extends GameController {
     notifyListeners();
   }
 
-  /// Retire la dernière case du trait.
+  bool get canUndo => !isOver && (_cut.isNotEmpty || trail.length > 1);
+
+  /// Rend le morceau tout juste effacé, sinon retire la dernière case.
   void undo() {
-    if (isOver || trail.length <= 1) return;
-    trail.removeLast();
+    if (!canUndo) return;
+    if (_cut.isNotEmpty) {
+      trail.addAll(_cut);
+      _cut = const [];
+    } else {
+      trail.removeLast();
+    }
     hint = null;
     message = null;
     Haptics.tap();

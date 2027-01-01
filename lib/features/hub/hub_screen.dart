@@ -54,14 +54,18 @@ class HubScreen extends ConsumerWidget {
                     Row(
                       children: [
                         const PebbleStack(size: 52),
-                        const SizedBox(width: 18),
+                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Zen Puzzle Hub',
-                                style: theme.textTheme.headlineSmall,
+                              // Réduit plutôt que de passer à la ligne.
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Zen Puzzle Hub',
+                                  style: theme.textTheme.headlineSmall,
+                                ),
                               ),
                               Text(frenchDate(day), style: muted),
                             ],
@@ -401,19 +405,21 @@ class _StatCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 16, 10, 16),
       child: Row(
         children: [
-          _IconTile(icon: icon, size: 48),
+          _IconTile(icon: icon, size: 44),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(value, style: theme.textTheme.headlineSmall),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],

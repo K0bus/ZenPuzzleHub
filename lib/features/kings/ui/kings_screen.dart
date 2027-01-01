@@ -100,7 +100,6 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
 
   /// Pendant un glisser : vrai si on pose des ronds, faux si on les efface.
   bool _adding = true;
-  Offset? _last;
 
   /// Dernier appui simple (case + instant), pour reconnaître un double appui.
   int? _tapCell;
@@ -173,15 +172,14 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
             final i = _cellAt(d.localPosition, cs);
             if (i == null) return;
             _adding = c.marks[i] != KingMark.dot;
-            _last = d.localPosition;
             c.beginStroke();
             c.paintDot(i, add: _adding);
           },
           onPanUpdate: (d) {
-            // On parcourt le segment depuis le dernier point pour ne
-            // sauter aucune case quand le doigt va vite.
-            final from = _last ?? d.localPosition;
+            // On parcourt tout le segment pour ne sauter aucune case quand
+            // le doigt va vite. `delta` ne relie jamais deux doigts.
             final to = d.localPosition;
+            final from = to - d.delta;
             final steps = ((to - from).distance / (cs / 4)).ceil().clamp(
               1,
               200,
@@ -190,12 +188,9 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
               final i = _cellAt(Offset.lerp(from, to, k / steps)!, cs);
               if (i != null) c.paintDot(i, add: _adding);
             }
-            _last = to;
           },
-          onPanEnd: (_) {
-            _last = null;
-            c.endStroke();
-          },
+          onPanEnd: (_) => c.endStroke(),
+          onPanCancel: c.endStroke,
           child: RepaintBoundary(
             child: CustomPaint(
               size: Size.square(side),
