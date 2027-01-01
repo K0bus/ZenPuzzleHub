@@ -199,14 +199,22 @@ abstract final class ColorSortEngine {
     return run;
   }
 
-  /// Part d'un tube dans la clé d'un état. La clé est la somme de ces parts
-  /// (64 bits) : elle ignore l'ordre des tubes et se met à jour en ne
-  /// touchant que les deux tubes d'un versement.
+  /// Produit sur 32 bits, exact aussi en JavaScript (où un entier n'a que 53
+  /// bits utiles).
+  static int _mul(int a, int b) =>
+      ((a & 0xFFFF) * b + ((((a >>> 16) * b) & 0xFFFF) << 16)) & 0xFFFFFFFF;
+
+  /// Part d'un tube dans la clé d'un état. La clé est la somme de ces parts :
+  /// elle ignore l'ordre des tubes et se met à jour en ne touchant que les
+  /// deux tubes d'un versement. Chaque part tient sur 48 bits, donc la somme
+  /// de 16 tubes reste exacte sur toutes les plateformes.
   static int _mix(int tube) {
-    var z = (tube + 1) * 0x1E3779B97F4A7C15;
-    z = (z ^ (z >>> 30)) * 0x3F58476D1CE4E5B9;
-    z = (z ^ (z >>> 27)) * 0x14D049BB133111EB;
-    return z ^ (z >>> 31);
+    var z = (tube + 1) & 0xFFFFFFFF;
+    z = _mul(z ^ (z >>> 16), 0x85EBCA6B);
+    z = _mul(z ^ (z >>> 13), 0xC2B2AE35);
+    final low = z ^ (z >>> 16);
+    final high = _mul(low ^ 0x9E3779B9, 0x27D4EB2F) >>> 16;
+    return high * 0x100000000 + low;
   }
 
   /// Heuristique d'un tube compact : 0 s'il est vide ou terminé. Plus la somme
@@ -228,7 +236,8 @@ abstract final class ColorSortEngine {
     int cap, {
     int maxNodes = 60000,
   }) {
-    assert(cap <= 8 && start.every((t) => t.every((c) => c < 15)));
+    assert(cap <= 8 && start.length <= 16);
+    assert(start.every((t) => t.every((c) => c < 15)));
     if (isSolved(start, cap)) return const [];
     final root = Uint32List.fromList([for (final t in start) _pack(t)]);
     final n = root.length;
