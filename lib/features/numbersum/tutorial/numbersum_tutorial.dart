@@ -43,23 +43,26 @@ Widget _board(
     return DemoCell(
       radius: 20,
       color: done ? color : c.cell,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DemoLabel('$target', size: 16, color: done ? _onJade : c.ink),
-          if (isLocked)
-            const Icon(Icons.lock_rounded, size: 12, color: _onJade)
-          else if (showSums)
-            DemoLabel(
-              '$current',
-              size: 11,
-              color: done
-                  ? _onJade.withValues(alpha: 0.75)
-                  : current < target
-                  ? const Color(0xFFD9534F)
-                  : c.muted,
-            ),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DemoLabel('$target', size: 16, color: done ? _onJade : c.ink),
+            if (isLocked)
+              const Icon(Icons.lock_rounded, size: 12, color: _onJade)
+            else if (showSums)
+              DemoLabel(
+                '$current',
+                size: 11,
+                color: done
+                    ? _onJade.withValues(alpha: 0.75)
+                    : current < target
+                    ? const Color(0xFFD9534F)
+                    : c.muted,
+              ),
+          ],
+        ),
       ),
     );
   }
