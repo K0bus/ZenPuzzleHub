@@ -42,7 +42,8 @@ class _FloodGame extends StatefulWidget {
 class _FloodGameState extends State<_FloodGame> {
   static const _prefKey = 'flood.shapes';
 
-  late final FloodController _c = FloodController(widget.puzzle);
+  late final FloodController _c = FloodController(widget.puzzle)
+    ..resume(widget.session.saved);
   bool _shapes = false;
 
   @override
@@ -60,6 +61,9 @@ class _FloodGameState extends State<_FloodGame> {
     _c.dispose();
     super.dispose();
   }
+
+  /// Formes affichées : bouton du jeu ou réglage global de l'application.
+  bool _shapesOn(WidgetRef ref) => _shapes || ref.watch(shapesProvider);
 
   void _toggleShapes() {
     setState(() => _shapes = !_shapes);
@@ -104,13 +108,14 @@ class _FloodGameState extends State<_FloodGame> {
     board: ListenableBuilder(
       listenable: Listenable.merge([_c]),
       builder: (context, _) => Consumer(
-        builder: (context, ref, _) =>
-            _Board(c: _c, shapes: _shapes || ref.watch(shapesProvider)),
+        builder: (context, ref, _) => _Board(c: _c, shapes: _shapesOn(ref)),
       ),
     ),
     bottom: ListenableBuilder(
       listenable: _c,
-      builder: (context, _) => _Palette(c: _c, shapes: _shapes),
+      builder: (context, _) => Consumer(
+        builder: (context, ref, _) => _Palette(c: _c, shapes: _shapesOn(ref)),
+      ),
     ),
   );
 }
