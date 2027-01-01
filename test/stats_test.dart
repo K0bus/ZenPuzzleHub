@@ -24,6 +24,23 @@ Future<ProviderContainer> container([
 }
 
 void main() {
+  test('les jeux joués passent devant, le reste garde son ordre', () {
+    expect(const Stats().byPlays, GameKind.ordered);
+    const stats = Stats(
+      games: {
+        GameKind.parcels: GameRecord(played: 2, wins: 2),
+        GameKind.sudoku: GameRecord(played: 5, wins: 1),
+        GameKind.tents: GameRecord(played: 2),
+      },
+    );
+    final rest = [...GameKind.ordered]..removeWhere(stats.games.containsKey);
+    final tied = [
+      for (final k in GameKind.ordered)
+        if (k == GameKind.parcels || k == GameKind.tents) k,
+    ];
+    expect(stats.byPlays, [GameKind.sudoku, ...tied, ...rest]);
+  });
+
   group('série douce', () {
     test('aucun jour : zéro', () {
       final r = softStreak([], 100);
