@@ -10,6 +10,8 @@ import 'package:zen_puzzle_hub/features/arrows/engine/arrows_engine.dart';
 import 'package:zen_puzzle_hub/features/arrows/state/arrows_controller.dart';
 import 'package:zen_puzzle_hub/features/binary/engine/binary_engine.dart';
 import 'package:zen_puzzle_hub/features/binary/state/binary_controller.dart';
+import 'package:zen_puzzle_hub/features/colorsort/engine/colorsort_engine.dart';
+import 'package:zen_puzzle_hub/features/colorsort/state/colorsort_controller.dart';
 import 'package:zen_puzzle_hub/features/flood/engine/flood_engine.dart';
 import 'package:zen_puzzle_hub/features/flood/state/flood_controller.dart';
 import 'package:zen_puzzle_hub/features/hashi/engine/hashi_engine.dart';
@@ -18,8 +20,14 @@ import 'package:zen_puzzle_hub/features/kings/engine/kings_engine.dart';
 import 'package:zen_puzzle_hub/features/kings/state/kings_controller.dart';
 import 'package:zen_puzzle_hub/features/lights/engine/lights_engine.dart';
 import 'package:zen_puzzle_hub/features/lights/state/lights_controller.dart';
+import 'package:zen_puzzle_hub/features/mahjong/engine/mahjong_engine.dart';
+import 'package:zen_puzzle_hub/features/mahjong/state/mahjong_controller.dart';
 import 'package:zen_puzzle_hub/features/nonogram/engine/nonogram_engine.dart';
 import 'package:zen_puzzle_hub/features/nonogram/state/nonogram_controller.dart';
+import 'package:zen_puzzle_hub/features/numbersum/engine/numbersum_engine.dart';
+import 'package:zen_puzzle_hub/features/numbersum/state/numbersum_controller.dart';
+import 'package:zen_puzzle_hub/features/parcels/engine/parcels_engine.dart';
+import 'package:zen_puzzle_hub/features/parcels/state/parcels_controller.dart';
 import 'package:zen_puzzle_hub/features/pipes/engine/pipes_engine.dart';
 import 'package:zen_puzzle_hub/features/pipes/state/pipes_controller.dart';
 import 'package:zen_puzzle_hub/features/slide/engine/slide_engine.dart';
@@ -220,8 +228,88 @@ _Game _game(GameKind kind, GameSession s) {
           }
         },
       );
-    default:
-      throw UnsupportedError(kind.name);
+    case GameKind.mahjong:
+      final p = MahjongEngine.generate(s);
+      return (
+        () => MahjongController(p, s.seed),
+        (k, r) {
+          final c = k as MahjongController;
+          final free = [
+            for (var i = 0; i < c.present.length; i++)
+              if (c.present[i] && c.isFree(i)) i,
+          ];
+          final i = free[r.nextInt(free.length)];
+          // Un geste sur deux vise une vraie paire, pour avancer.
+          final pair = free.where((j) => j != i && c.faces[j] == c.faces[i]);
+          if (r.nextInt(30) == 0) {
+            c.shuffle();
+          } else {
+            c.tap(i);
+            if (pair.isNotEmpty && r.nextBool()) c.tap(pair.first);
+          }
+        },
+      );
+    case GameKind.colorSort:
+      final p = ColorSortEngine.generate(s);
+      return (
+        () => ColorSortController(p),
+        (k, r) {
+          final c = k as ColorSortController;
+          switch (r.nextInt(12)) {
+            case 0 || 1:
+              c.undo();
+            case 2 when r.nextInt(4) == 0:
+              c.addTube();
+            default:
+              c.tap(r.nextInt(c.tubes.length));
+          }
+        },
+      );
+    case GameKind.numberSum:
+      final p = NumberSumEngine.generate(s);
+      return (
+        () => NumberSumController(p),
+        (k, r) {
+          final c = k as NumberSumController;
+          switch (r.nextInt(8)) {
+            case 0:
+              c.toggleMode();
+            case 1:
+              c.toggleLock(r.nextInt(c.size * 2));
+            default:
+              c.tap(r.nextInt(c.marks.length), longPress: r.nextInt(6) == 0);
+          }
+        },
+      );
+    case GameKind.parcels:
+      final p = ParcelsEngine.generate(s);
+      return (
+        () => ParcelsController(p),
+        (k, r) {
+          final c = k as ParcelsController;
+          int cell() => r.nextInt(c.size * c.size);
+          switch (r.nextInt(6)) {
+            case 0:
+              c.undo();
+            case 1 || 2:
+              c.tap(cell());
+            default:
+              c.dragStart(cell());
+              for (var i = 0; i < 3; i++) {
+                c.dragOver(cell());
+              }
+              // Trait fini, annulé, ou encore en cours à la sauvegarde.
+              switch (r.nextInt(6)) {
+                case 0:
+                  c.dragCancel();
+                case 1:
+                  break;
+                default:
+                  c.dragEnd();
+              }
+          }
+        },
+      );
   }
 }
 
@@ -230,13 +318,6 @@ _Game _game(GameKind kind, GameSession s) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   for (final kind in GameKind.values) {
-    if (const {
-      GameKind.mahjong,
-      GameKind.colorSort,
-      GameKind.numberSum,
-    }.contains(kind)) {
-      continue;
-    }
     test('${kind.title} : toute partie en cours se reprend', () {
       for (final variant in kind.variants) {
         final (create, act) = _game(
