@@ -304,8 +304,5 @@ class PipesBoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PipesBoardPainter old) =>
-      old.c != c ||
-      old.fx != fx ||
-      old.flow != flow ||
-      old.scheme != scheme;
+      old.c != c || old.fx != fx || old.flow != flow || old.scheme != scheme;
 }
