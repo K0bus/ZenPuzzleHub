@@ -1,12 +1,15 @@
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_controller.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../engine/slide_engine.dart';
 import '../state/slide_controller.dart';
+import 'slide_effects.dart';
 
 class SlideScreen extends StatelessWidget {
   const SlideScreen({super.key, required this.session});
@@ -32,11 +35,31 @@ class _SlideGame extends StatefulWidget {
   State<_SlideGame> createState() => _SlideGameState();
 }
 
-class _SlideGameState extends State<_SlideGame> {
-  late final SlideController _c = SlideController(widget.puzzle);
+class _SlideGameState extends State<_SlideGame>
+    with SingleTickerProviderStateMixin {
+  late final SlideController _c = SlideController(widget.puzzle)
+    ..resume(widget.session.saved);
+  late final EffectsClock _clock = EffectsClock(this)
+    ..continuous = () => _c.hint != null;
+  late final SlideEffects _fx;
+
+  @override
+  void initState() {
+    super.initState();
+    _fx = SlideEffects(_clock, _c);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // « Réduire les animations » : tout s'affiche directement.
+    _clock.enabled = !MediaQuery.disableAnimationsOf(context);
+  }
 
   @override
   void dispose() {
+    _fx.dispose();
+    _clock.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -48,7 +71,7 @@ class _SlideGameState extends State<_SlideGame> {
       session: widget.session,
       controller: _c,
       help: 'Touche ou glisse une tuile vers la case vide',
-      winDelay: const Duration(milliseconds: 1100),
+      winDelay: SlideEffects.winDelay,
       progress: (context) => Align(
         alignment: Alignment.centerLeft,
         child: Text(
@@ -66,19 +89,20 @@ class _SlideGameState extends State<_SlideGame> {
           onTap: _c.canUndo ? _c.undo : null,
         ),
       ],
-      board: ListenableBuilder(
-        listenable: _c,
-        builder: (context, _) =>
-            _Board(c: _c, gradient: widget.session.variant == 'colors'),
+      board: _Board(
+        c: _c,
+        fx: _fx,
+        gradient: widget.session.variant == 'colors',
       ),
     );
   }
 }
 
 class _Board extends StatefulWidget {
-  const _Board({required this.c, required this.gradient});
+  const _Board({required this.c, required this.fx, required this.gradient});
 
   final SlideController c;
+  final SlideEffects fx;
   final bool gradient;
 
   @override
@@ -86,14 +110,19 @@ class _Board extends StatefulWidget {
 }
 
 class _BoardState extends State<_Board> {
-  // Glisser au doigt : tuiles entraînées, direction (vers le vide) et recul.
-  Set<int> _dragged = const {};
-  Offset _dir = Offset.zero;
-  double _offset = 0;
-  bool _dragging = false;
-  int _tapped = -1;
+  final _numbers = _NumberGlyphs();
+
+  /// Case sous le doigt au début du geste.
+  int _down = 0;
 
   SlideController get c => widget.c;
+  SlideEffects get fx => widget.fx;
+
+  @override
+  void dispose() {
+    _numbers.dispose();
+    super.dispose();
+  }
 
   int _cellAt(Offset p, double cs) {
     final n = c.size;
@@ -102,138 +131,67 @@ class _BoardState extends State<_Board> {
     return row * n + col;
   }
 
-  void _dragStart(DragStartDetails d, double cs) {
-    final i = _cellAt(d.localPosition, cs);
-    _dragging = false;
-    if (!c.canSlide(i) || c.isOver) return;
-    final n = c.size;
-    final b = c.blank;
-    final step = i ~/ n == b ~/ n ? (i > b ? 1 : -1) : (i > b ? n : -n);
-    // Toutes les tuiles entre le vide (exclu) et la tuile touchée (incluse).
-    final moved = <int>{};
-    for (var at = b + step; ; at += step) {
-      moved.add(at);
-      if (at == i) break;
+  void _play(int cell) {
+    if (!c.move(cell) && !c.isOver && c.tiles[cell] != 0) {
+      fx.refuse(c.tiles[cell]);
     }
-    final horizontal = step.abs() == 1;
-    _dragged = moved;
-    // Les tuiles se déplacent vers le vide : direction opposée au pas.
-    _dir = horizontal
-        ? Offset(-step.toDouble(), 0)
-        : Offset(0, step > 0 ? -1 : 1);
-    _tapped = i;
-    _dragging = true;
-    _offset = 0;
-    setState(() {});
   }
 
-  void _dragUpdate(DragUpdateDetails d, double cs) {
-    if (!_dragging) return;
-    final along = d.delta.dx * _dir.dx + d.delta.dy * _dir.dy;
-    setState(() => _offset = (_offset + along).clamp(0.0, cs));
+  void _dragStart() {
+    if (c.isOver) return;
+    c.canSlide(_down) ? fx.startDrag(_down) : _play(_down);
   }
 
-  void _dragEnd(double cs) {
-    if (!_dragging) return;
-    final commit = _offset > cs * 0.35;
-    _dragging = false;
-    _dragged = const {};
-    _offset = 0;
-    setState(() {});
-    if (commit) c.move(_tapped);
+  void _dragEnd(Offset velocity) {
+    if (fx.endDrag(velocity)) c.move(_down);
   }
 
   @override
   Widget build(BuildContext context) {
-    final n = c.size;
     final scheme = Theme.of(context).colorScheme;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final hinted = c.hint?.cells.toSet() ?? const <int>{};
-    final won = c.status == GameStatus.won;
+    final text = DefaultTextStyle.of(context).style.copyWith(
+      fontWeight: widget.gradient && !MediaQuery.boldTextOf(context)
+          ? FontWeight.w500
+          : FontWeight.w700,
+      color: widget.gradient
+          ? ZenColors.ink.withValues(alpha: 0.45)
+          : scheme.onSurface,
+    );
     return AspectRatio(
       aspectRatio: 1,
       child: LayoutBuilder(
         builder: (context, box) {
-          final cs = box.maxWidth / n;
-          final slide = reduced
-              ? Duration.zero
-              : const Duration(milliseconds: 220);
+          final cs = box.maxWidth / c.size;
+          _numbers.style = text.copyWith(
+            fontSize: cs * (widget.gradient ? 0.24 : 0.4),
+          );
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => c.move(_cellAt(d.localPosition, cs)),
-            onPanStart: (d) => _dragStart(d, cs),
-            onPanUpdate: (d) => _dragUpdate(d, cs),
-            onPanEnd: (_) => _dragEnd(cs),
-            onPanCancel: () => _dragEnd(cs),
-            child: Stack(
-              children: [
-                // Fond de la grille : l'emplacement de chaque case.
-                for (var i = 0; i < n * n; i++)
-                  Positioned(
-                    left: (i % n) * cs,
-                    top: (i ~/ n) * cs,
-                    width: cs,
-                    height: cs,
-                    child: Padding(
-                      padding: EdgeInsets.all(cs * 0.05),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(cs * 0.2),
-                        ),
-                      ),
-                    ),
-                  ),
-                // À la victoire, la dernière tuile vient combler le vide.
-                Positioned(
-                  left: (n - 1) * cs,
-                  top: (n - 1) * cs,
-                  width: cs,
-                  height: cs,
-                  child: IgnorePointer(
-                    child: AnimatedOpacity(
-                      opacity: won ? 1 : 0,
-                      duration: reduced
-                          ? Duration.zero
-                          : const Duration(milliseconds: 700),
-                      curve: Curves.easeInOut,
-                      child: _Tile(
-                        number: n * n,
-                        n: n,
-                        cs: cs,
-                        gradient: widget.gradient,
-                        placed: true,
-                        hinted: false,
-                        won: true,
-                      ),
-                    ),
+            // Chaque tuile a son propre nœud d'accessibilité.
+            excludeFromSemantics: true,
+            onTapUp: (d) => _play(_cellAt(d.localPosition, cs)),
+            onPanDown: (d) => _down = _cellAt(d.localPosition, cs),
+            onPanStart: (_) => _dragStart(),
+            onPanUpdate: (d) => fx.updateDrag(d.delta / cs),
+            onPanEnd: (d) => _dragEnd(d.velocity.pixelsPerSecond / cs),
+            onPanCancel: () => fx.endDrag(Offset.zero),
+            child: RepaintBoundary(
+              // Le peintre se redessine seul ; on ne le recrée à chaque coup
+              // que pour mettre à jour les libellés d'accessibilité.
+              child: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) => CustomPaint(
+                  size: Size.square(box.maxWidth),
+                  painter: _SlidePainter(
+                    c,
+                    fx,
+                    scheme,
+                    _numbers,
+                    _play,
+                    gradient: widget.gradient,
                   ),
                 ),
-                for (var i = 0; i < n * n; i++)
-                  if (c.tiles[i] != 0)
-                    AnimatedPositioned(
-                      key: ValueKey(c.tiles[i]),
-                      duration: _dragging ? Duration.zero : slide,
-                      curve: Curves.easeOutCubic,
-                      left:
-                          (i % n) * cs +
-                          (_dragged.contains(i) ? _dir.dx * _offset : 0),
-                      top:
-                          (i ~/ n) * cs +
-                          (_dragged.contains(i) ? _dir.dy * _offset : 0),
-                      width: cs,
-                      height: cs,
-                      child: _Tile(
-                        number: c.tiles[i],
-                        n: n,
-                        cs: cs,
-                        gradient: widget.gradient,
-                        placed: c.tiles[i] == i + 1,
-                        hinted: hinted.contains(i),
-                        won: won,
-                      ),
-                    ),
-              ],
+              ),
             ),
           );
         },
@@ -242,24 +200,51 @@ class _BoardState extends State<_Board> {
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.number,
-    required this.n,
-    required this.cs,
-    required this.gradient,
-    required this.placed,
-    required this.hinted,
-    required this.won,
-  });
+/// Cache des `TextPainter` des numéros, vidé quand le style change.
+class _NumberGlyphs {
+  final Map<int, TextPainter> _cache = {};
+  TextStyle _style = const TextStyle();
 
-  final int number;
-  final int n;
-  final double cs;
+  set style(TextStyle value) {
+    if (value == _style) return;
+    _style = value;
+    dispose();
+  }
+
+  TextPainter get(int number) => _cache[number] ??= TextPainter(
+    text: TextSpan(text: '$number', style: _style),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  void dispose() {
+    for (final tp in _cache.values) {
+      tp.dispose();
+    }
+    _cache.clear();
+  }
+}
+
+class _SlidePainter extends CustomPainter {
+  _SlidePainter(
+    this.c,
+    this.fx,
+    this.scheme,
+    this.numbers,
+    this.onTap, {
+    required this.gradient,
+  }) : super(repaint: Listenable.merge([c, fx.clock, fx.drag]));
+
+  final SlideController c;
+  final SlideEffects fx;
+  final ColorScheme scheme;
+  final _NumberGlyphs numbers;
+  final void Function(int cell) onTap;
   final bool gradient;
-  final bool placed;
-  final bool hinted;
-  final bool won;
+
+  final Paint _fill = Paint();
+  final Paint _border = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2;
 
   // Quatre coins doux : la grille résolue forme un dégradé continu.
   static const _corners = [
@@ -269,45 +254,125 @@ class _Tile extends StatelessWidget {
     Color(0xFFC2B5DC), // bas droite
   ];
 
-  Color _gradientColor() {
+  Color _gradientColor(int number) {
+    final n = c.size;
     final goal = number - 1;
-    final fx = n == 1 ? 0.0 : (goal % n) / (n - 1);
-    final fy = n == 1 ? 0.0 : (goal ~/ n) / (n - 1);
+    final fx = (goal % n) / (n - 1);
+    final fy = (goal ~/ n) / (n - 1);
     final top = Color.lerp(_corners[0], _corners[1], fx)!;
     final bottom = Color.lerp(_corners[2], _corners[3], fx)!;
     return Color.lerp(top, bottom, fy)!;
   }
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final Color bg = gradient ? _gradientColor() : scheme.surfaceContainerHigh;
-    final Color fg = gradient ? ZenColors.ink : scheme.onSurface;
-    final highlight = hinted
-        ? ZenColors.amber
-        : (placed && !gradient ? ZenColors.jade : Colors.transparent);
-    return Padding(
-      padding: EdgeInsets.all(cs * 0.05),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(cs * 0.2),
-          border: Border.all(
-            color: won && !gradient ? ZenColors.jade : highlight,
-            width: 2,
-          ),
-        ),
-        child: Center(
-          child: Text(
-            '$number',
-            style: TextStyle(
-              fontSize: cs * (gradient ? 0.24 : 0.4),
-              fontWeight: gradient ? FontWeight.w500 : FontWeight.w700,
-              color: gradient ? fg.withValues(alpha: 0.45) : fg,
-            ),
-          ),
-        ),
-      ),
+  void paint(Canvas canvas, Size size) {
+    final n = c.size;
+    final cs = size.width / n;
+    final won = c.status == GameStatus.won;
+    final tile = RRect.fromRectAndRadius(
+      Rect.fromCircle(center: Offset.zero, radius: cs * 0.45),
+      Radius.circular(cs * 0.2),
     );
+    // Fond de la grille : l'emplacement de chaque case.
+    _fill.color = scheme.surfaceContainerLowest;
+    for (var i = 0; i < n * n; i++) {
+      canvas.drawRRect(
+        tile.shift(Offset((i % n + 0.5) * cs, (i ~/ n + 0.5) * cs)),
+        _fill,
+      );
+    }
+    // À la victoire, la dernière tuile vient combler le vide.
+    final filled = won
+        ? Curves.easeInOut.transform(
+            fx.clock.phase(fx.wonAt, SlideEffects.fillSeconds),
+          )
+        : 0.0;
+    if (filled > 0) {
+      final last = Offset(n - 1, n - 1);
+      if (filled < 1) {
+        canvas.saveLayer(
+          last * cs & Size.square(cs),
+          Paint()..color = Color.fromRGBO(0, 0, 0, filled),
+        );
+      }
+      _tile(canvas, tile, cs, n * n, n * n - 1, last);
+      if (filled < 1) canvas.restore();
+    }
+    for (var i = 0; i < n * n; i++) {
+      final number = c.tiles[i];
+      if (number == 0) continue;
+      _tile(
+        canvas,
+        tile,
+        cs,
+        number,
+        i,
+        fx.positionOf(number, i) + Offset(fx.shake(number), 0),
+      );
+    }
   }
+
+  void _tile(
+    Canvas canvas,
+    RRect shape,
+    double cs,
+    int number,
+    int cell,
+    Offset at,
+  ) {
+    canvas.save();
+    canvas.translate((at.dx + 0.5) * cs, (at.dy + 0.5) * cs);
+    canvas.scale(1 + 0.06 * fx.wave(cell));
+    _fill.color = gradient
+        ? _gradientColor(number)
+        : scheme.surfaceContainerHigh;
+    canvas.drawRRect(shape, _fill);
+    Color? border;
+    if (fx.hinted.contains(cell)) {
+      _fill.color = ZenColors.amber.withValues(alpha: 0.18 * fx.hintPulse);
+      canvas.drawRRect(shape, _fill);
+      border = ZenColors.amber.withValues(alpha: 0.45 + 0.55 * fx.hintPulse);
+    } else if (!gradient && number == cell + 1) {
+      border = ZenColors.jade.withValues(
+        alpha: fx.clock.phase(fx.placedAt[number], SlideEffects.placedSeconds),
+      );
+    }
+    if (border != null) {
+      _border.color = border;
+      canvas.drawRRect(shape.deflate(1), _border);
+    }
+    final tp = numbers.get(number);
+    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+    canvas.restore();
+  }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / n;
+    return [
+      for (var i = 0; i < n * n; i++)
+        CustomPainterSemantics(
+          // Le nœud suit la tuile : le lecteur d'écran garde sa sélection.
+          key: ValueKey(c.tiles[i]),
+          rect: Offset((i % n) * cs, (i ~/ n) * cs) & Size.square(cs),
+          properties: SemanticsProperties(
+            label:
+                '${c.tiles[i] == 0 ? 'case vide' : 'tuile ${c.tiles[i]}'}, '
+                'ligne ${i ~/ n + 1}, colonne ${i % n + 1}',
+            hint: c.canSlide(i) && !c.isOver ? 'peut glisser' : null,
+            button: c.tiles[i] != 0,
+            textDirection: TextDirection.ltr,
+            onTap: c.tiles[i] == 0 || c.isOver ? null : () => onTap(i),
+          ),
+        ),
+    ];
+  };
+
+  // Recréé seulement quand la partie ou le thème change : toujours à jour.
+  @override
+  bool shouldRepaint(_SlidePainter old) => true;
+
+  @override
+  bool shouldRebuildSemantics(_SlidePainter old) => true;
 }
