@@ -53,10 +53,10 @@ class _LightsGameState extends State<_LightsGame> {
     help: 'Touche une case : elle et ses voisines changent',
     winDelay: const Duration(milliseconds: 1100),
     progress: (context) => ProgressLine(
-      label: 'Coups',
+      label: _c.moves > 1 ? '${_c.moves} coups' : '${_c.moves} coup',
       value: _c.litCount / (_c.size * _c.size),
       color: ZenColors.amber,
-      trailing: '${_c.moves} · objectif ${_c.puzzle.minMoves}',
+      trailing: 'objectif ${_c.puzzle.minMoves}',
     ),
     actions: () => [
       GameAction(

@@ -181,6 +181,15 @@ class Stats {
 
   GameRecord game(GameKind kind) => games[kind] ?? const GameRecord();
 
+  /// Les jeux, du plus joué au moins joué ; à égalité, l'ordre de l'accueil.
+  List<GameKind> get byPlays {
+    const home = GameKind.ordered;
+    return [...home]..sort((a, b) {
+      final plays = game(b).played.compareTo(game(a).played);
+      return plays != 0 ? plays : home.indexOf(a).compareTo(home.indexOf(b));
+    });
+  }
+
   int get totalWins => games.values.fold(0, (a, g) => a + g.wins);
   int get totalPlayed => games.values.fold(0, (a, g) => a + g.played);
   int get totalPerfect => games.values.fold(0, (a, g) => a + g.perfect);

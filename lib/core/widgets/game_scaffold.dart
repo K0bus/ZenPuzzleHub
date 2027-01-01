@@ -185,10 +185,13 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
       _saved = game;
       _savedJson = json;
       saves.save(widget.session, game);
-    } else if (widget.session.saved != null) {
+    } else if (widget.session.saved != null || _saved != null) {
       // Sauvegarde refusée (générateur modifié, données abîmées) : proposer
-      // encore de la reprendre repartirait de zéro à chaque fois.
+      // encore de la reprendre repartirait de zéro à chaque fois. Ou coups
+      // gardés en arrière-plan, puis tous annulés.
       saves.discard(widget.session);
+      _saved = null;
+      _savedJson = null;
     }
   }
 

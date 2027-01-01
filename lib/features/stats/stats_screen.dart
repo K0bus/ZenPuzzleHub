@@ -131,7 +131,7 @@ class _GamesTabState extends ConsumerState<_GamesTab> {
         ),
         const WeekCard(),
         const SizedBox(height: 20),
-        for (final kind in GameKind.ordered)
+        for (final kind in stats.byPlays)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: _GameRow(
@@ -228,7 +228,12 @@ class _GameRow extends StatelessWidget {
                   children: [
                     Text(kind.title, style: theme.textTheme.titleMedium),
                     Text(
-                      '${record.wins} gagnées · ${record.played} jouées',
+                      record.played == 0
+                          ? 'Aucune partie terminée'
+                          : '${record.wins} '
+                                '${record.wins > 1 ? 'gagnées' : 'gagnée'} · '
+                                '${record.played} '
+                                '${record.played > 1 ? 'jouées' : 'jouée'}',
                       style: muted,
                     ),
                   ],

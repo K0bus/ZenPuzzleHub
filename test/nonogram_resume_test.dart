@@ -31,6 +31,19 @@ void main() {
     ..endStroke()
     ..toggleMode();
 
+  test('une case touchée pendant un trait ne fait pas perdre le trait', () {
+    final c = NonogramController(p)
+      ..beginStroke(NonoMark.filled, full[0])
+      ..tap(full[1])
+      ..endStroke();
+    // Une marque hors de l'historique ferait refuser la sauvegarde.
+    expect(NonogramController(p).resume(stored(c)), isTrue);
+    c
+      ..undo()
+      ..undo();
+    expect(c.marks.every((m) => m == NonoMark.none), isTrue);
+  });
+
   test('reprise, annulation puis victoire', () {
     final a = played();
     final b = NonogramController(p);
@@ -98,6 +111,29 @@ void main() {
 
   testWidgets('l’écran reprend la partie', (tester) async {
     await expectScreenResumes(tester, session, stored(played()));
+  });
+
+  testWidgets('l’indice se voit par-dessus une case remplie à tort', (
+    tester,
+  ) async {
+    final c = await openGame(tester, session) as NonogramController;
+    final ring = paints
+      ..something(
+        (method, args) =>
+            method == #drawRRect &&
+            (args[1] as Paint).style == PaintingStyle.stroke,
+      );
+    final board = find.descendant(
+      of: find.byKey(const ValueKey('nonogram-board')),
+      matching: find.byType(CustomPaint),
+    );
+    c.tap(c.puzzle.solution.indexOf(false));
+    await tester.pump(const Duration(seconds: 1));
+    expect(board.first, isNot(ring));
+    c.showHint();
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.hint!.cells, [c.puzzle.solution.indexOf(false)]);
+    expect(board.first, ring);
   });
 
   testWidgets('un seul doigt trace ; un geste annulé ne marque rien', (

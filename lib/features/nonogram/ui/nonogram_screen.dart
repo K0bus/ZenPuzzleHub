@@ -373,6 +373,17 @@ class _BoardPainter extends CustomPainter {
         canvas.drawLine(ctr + Offset(-m, -m), ctr + Offset(m, m), paint);
         canvas.drawLine(ctr + Offset(-m, m), ctr + Offset(m, -m), paint);
       }
+      // Par-dessus le reste : l'indice peut viser une case déjà remplie.
+      if (hinted.contains(i)) {
+        final stroke = cs * 0.12;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(body.deflate(stroke / 2), rr),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke
+            ..color = ZenColors.amber.withValues(alpha: hintAlpha + 0.45),
+        );
+      }
     }
 
     // Repères tous les 5 : un trait discret entre deux dalles.

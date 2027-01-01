@@ -311,15 +311,7 @@ class ProgressLine extends StatelessWidget {
         ),
         if (trailing != null) ...[
           const SizedBox(width: 16),
-          Flexible(
-            flex: 2,
-            child: Text(
-              trailing!,
-              style: muted,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+          Flexible(flex: 3, child: OneLine(trailing!, style: muted)),
         ],
       ],
     );
@@ -442,6 +434,7 @@ class ZenHeader extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           if (action != null) ...[action!, const SizedBox(width: 10)],
           PebblePill(key: pillKey, count: pebbles),
         ],

@@ -12,7 +12,11 @@ titres de PR (Conventional Commits).
   le calendrier, grilles par jour et meilleurs temps par mode.
 - Annuler dans Sudoku, Rois et Tuyaux ; indices plus sûrs ; nombreux gestes et
   animations corrigés.
-- Plateaux lisibles et jouables avec un lecteur d'écran.
+- Plateaux lisibles et jouables avec un lecteur d'écran ; écrans adaptés aux
+  petits téléphones.
+- Statistiques : les jeux les plus joués en premier.
+- Nonogram : l'indice se voit aussi sur une case remplie à tort.
+- Version web : mêmes défis du jour que sur Android.
 
 ## 0.2.1
 
