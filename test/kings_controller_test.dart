@@ -113,4 +113,71 @@ void main() {
     expect(c.conflicts(2 * p.size + king), [king]);
     expect(c.conflicts(king), isEmpty);
   });
+
+  /// Cases sans roi de la solution.
+  List<int> free() => [
+    for (var i = 0; i < p.size * p.size; i++)
+      if (!p.isKing(i)) i,
+  ];
+
+  test('l’indice signale d’abord un rond posé sur la case d’un roi', () {
+    final king = r1(p);
+    c.tap(king);
+    // Il ne reste qu'une case, fausse, dans cette couleur.
+    for (var i = 0; i < p.regions.length; i++) {
+      if (p.regions[i] == p.regions[king] && i != king) c.tap(i);
+    }
+    c.tap(
+      [
+        for (final i in free())
+          if (p.regions[i] == p.regions[king]) i,
+      ].first,
+    );
+    c.showHint();
+    expect(c.hint!.cells, [king]);
+    expect(c.hint!.message, contains('retire'));
+    c.tap(king);
+    expect(c.hint, isNull);
+  });
+
+  test('annuler retire un trait de glisser en un coup', () {
+    c.tap(free().last);
+    c.beginStroke();
+    for (final i in free().take(3)) {
+      c.paintDot(i, add: true);
+    }
+    c.endStroke();
+    c.undo();
+    for (final i in free().take(3)) {
+      expect(c.marks[i], KingMark.none);
+    }
+    expect(c.marks[free().last], KingMark.dot);
+    c.undo();
+    expect(c.canUndo, isFalse);
+    expect(c.marks, everyElement(KingMark.none));
+  });
+
+  test('annuler ne touche ni aux rois ni aux vies', () {
+    final king = p.solution[0];
+    final wrong = free().last;
+    c.tap(king); // premier appui du double appui
+    c.doubleTap(king);
+    c.tap(wrong);
+    c.doubleTap(wrong);
+    expect(c.canUndo, isFalse);
+    expect(c.marks[king], KingMark.king);
+    expect(c.marks[wrong], KingMark.dot);
+    expect(c.lives, c.maxLives! - 1);
+  });
+
+  test('une case refusée n’est plus rouge dès qu’on agit dessus', () {
+    final wrong = free().first;
+    c.longPress(wrong);
+    expect(c.errorCell, wrong);
+    c.tap(wrong);
+    expect(c.errorCell, isNull);
+    c.longPress(wrong);
+    c.paintDot(wrong, add: false);
+    expect(c.errorCell, isNull);
+  });
 }

@@ -38,7 +38,8 @@ class _KingsGame extends ConsumerStatefulWidget {
 }
 
 class _KingsGameState extends ConsumerState<_KingsGame> {
-  late final KingsController _c = KingsController(widget.puzzle);
+  late final KingsController _c = KingsController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -62,6 +63,11 @@ class _KingsGameState extends ConsumerState<_KingsGame> {
       ),
       help: 'Touche : repère (re-touche : retire) · double touche : roi · glisse : repères',
       actions: () => [
+        GameAction(
+          icon: Icons.undo_rounded,
+          label: 'Annuler',
+          onTap: _c.canUndo ? _c.undo : null,
+        ),
         GameAction(
           icon: Icons.texture_rounded,
           label: 'Motifs',
@@ -168,6 +174,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
             if (i == null) return;
             _adding = c.marks[i] != KingMark.dot;
             _last = d.localPosition;
+            c.beginStroke();
             c.paintDot(i, add: _adding);
           },
           onPanUpdate: (d) {
@@ -185,14 +192,19 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
             }
             _last = to;
           },
-          onPanEnd: (_) => _last = null,
-          child: CustomPaint(
-            size: Size.square(side),
-            painter: _KingsPainter(
-              c,
-              _fx,
-              Theme.of(context).colorScheme,
-              patterns: widget.patterns,
+          onPanEnd: (_) {
+            _last = null;
+            c.endStroke();
+          },
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size.square(side),
+              painter: _KingsPainter(
+                c,
+                _fx,
+                Theme.of(context).colorScheme,
+                patterns: widget.patterns,
+              ),
             ),
           ),
         );
