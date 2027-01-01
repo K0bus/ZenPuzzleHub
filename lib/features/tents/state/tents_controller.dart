@@ -21,6 +21,66 @@ class TentsController extends GameController {
   int get size => puzzle.size;
   bool get canUndo => _history.isNotEmpty && !isOver;
 
+  @override
+  int get fingerprint => gridHash([
+    size,
+    for (final t in puzzle.trees) t ? 1 : 0,
+    for (final t in puzzle.tents) t ? 1 : 0,
+    ...puzzle.rowCounts,
+    ...puzzle.colCounts,
+  ]);
+
+  @override
+  Map<String, dynamic> saveState() {
+    // Un trait pas encore terminé n'est pas gardé.
+    final kept = List.of(marks);
+    for (final (cell, prev) in (_stroke ?? const []).reversed) {
+      kept[cell] = prev;
+    }
+    return {
+      'marks': kept.map((m) => m.index).join(),
+      'undo': [
+        for (final s in _history)
+          [
+            for (final (cell, prev) in s) ...[cell, prev.index],
+          ],
+      ],
+    };
+  }
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final saved = [
+      for (final ch in (json['marks'] as String).split(''))
+        TentMark.values[int.parse(ch)],
+    ];
+    if (saved.length != marks.length) throw const FormatException('marques');
+    final strokes = <List<(int, TentMark)>>[
+      for (final s in json['undo'] as List)
+        [
+          for (var i = 0; i < (s as List).length; i += 2)
+            (s[i] as int, TentMark.values[s[i + 1] as int]),
+        ],
+    ];
+    // Tout annuler doit ramener à la grille vide.
+    final check = List.of(saved);
+    for (final s in strokes.reversed) {
+      for (final (cell, prev) in s.reversed) {
+        check[cell] = prev;
+      }
+    }
+    if (check.any((m) => m != TentMark.none)) {
+      throw const FormatException('historique');
+    }
+    if (strokes.any((s) => s.any((e) => isTree(e.$1)))) {
+      throw const FormatException('arbre');
+    }
+    marks.setAll(0, saved);
+    _history
+      ..clear()
+      ..addAll(strokes);
+  }
+
   bool isTree(int cell) => puzzle.trees[cell];
 
   Iterable<int> get tents sync* {
@@ -117,6 +177,8 @@ class TentsController extends GameController {
   }
 
   void undo() {
+    // Un glissé encore en cours (second doigt) se termine ici.
+    _commit();
     if (!canUndo) return;
     for (final (cell, prev) in _history.removeLast().reversed) {
       marks[cell] = prev;
@@ -136,6 +198,12 @@ class TentsController extends GameController {
 
   @override
   Hint computeHint() {
+    // L'herbe du joueur sert aux déductions plus bas : elle doit être juste.
+    for (var i = 0; i < marks.length; i++) {
+      if (puzzle.tents[i] && marks[i] == TentMark.grass) {
+        return Hint('Cette herbe occupe la place d’une tente.', [i]);
+      }
+    }
     final wrong = [
       for (final t in tents)
         if (!puzzle.tents[t]) t,

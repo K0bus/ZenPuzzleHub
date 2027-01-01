@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
@@ -38,7 +40,8 @@ class _TentsGame extends StatefulWidget {
 }
 
 class _TentsGameState extends State<_TentsGame> {
-  late final TentsController _c = TentsController(widget.puzzle);
+  late final TentsController _c = TentsController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -83,9 +86,6 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   late final TentsEffects _fx;
   final _labels = _Labels();
 
-  /// Case touchée au début d'un geste (départ d'un glissé).
-  int? _down;
-
   @override
   void initState() {
     super.initState();
@@ -125,26 +125,39 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           }
 
           return GestureDetector(
+            // Chaque case a sa propre action (semanticsBuilder du peintre).
+            excludeFromSemantics: true,
             behavior: HitTestBehavior.opaque,
-            onPanDown: (d) => _down = cellAt(d.localPosition),
+            // Le glissé part de la case touchée, pas d'après le seuil.
+            dragStartBehavior: DragStartBehavior.down,
             onTapUp: (d) {
               final i = cellAt(d.localPosition);
               if (i != null) c.tap(i);
             },
-            onPanStart: (_) {
-              final i = _down;
+            onPanStart: (d) {
+              final i = cellAt(d.localPosition);
               if (i != null) c.dragStart(i);
             },
             onPanUpdate: (d) {
-              final i = cellAt(d.localPosition);
-              if (i != null) c.dragOver(i);
+              // On parcourt tout le segment : un geste rapide ne saute
+              // aucune case.
+              final to = d.localPosition, from = to - d.delta;
+              final steps = (d.delta.distance / (cs / 4)).ceil().clamp(1, 200);
+              for (var k = 1; k <= steps; k++) {
+                final i = cellAt(Offset.lerp(from, to, k / steps)!);
+                if (i != null) c.dragOver(i);
+              }
             },
             onPanEnd: (_) => c.dragEnd(),
-            onPanCancel: () {},
             child: RepaintBoundary(
-              child: CustomPaint(
-                size: Size.square(box.maxWidth),
-                painter: _TentsPainter(c, scheme, _fx, _labels),
+              // Un nouveau peintre à chaque coup, pour que les libellés
+              // d'accessibilité suivent l'état.
+              child: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) => CustomPaint(
+                  size: Size.square(box.maxWidth),
+                  painter: _TentsPainter(c, scheme, _fx, _labels),
+                ),
               ),
             ),
           );
@@ -358,6 +371,53 @@ class _TentsPainter extends CustomPainter {
     );
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / (n + 1);
+    CustomPainterSemantics node(
+      int row,
+      int col,
+      String label, [
+      VoidCallback? onTap,
+    ]) => CustomPainterSemantics(
+      rect: Rect.fromLTWH(col * cs, row * cs, cs, cs),
+      properties: SemanticsProperties(
+        label: label,
+        button: onTap != null,
+        textDirection: TextDirection.ltr,
+        onTap: onTap,
+      ),
+    );
+    String count(int v) => '$v tente${v > 1 ? 's' : ''}';
+    return [
+      for (var col = 0; col < n; col++)
+        node(0, col, 'colonne ${col + 1} : ${count(c.puzzle.colCounts[col])}'),
+      for (var r = 0; r < n; r++) ...[
+        for (var col = 0; col < n; col++)
+          node(
+            r + 1,
+            col,
+            'ligne ${r + 1}, colonne ${col + 1}, ${_stateLabel(r * n + col)}',
+            c.isTree(r * n + col) ? null : () => c.tap(r * n + col),
+          ),
+        node(r + 1, n, 'ligne ${r + 1} : ${count(c.puzzle.rowCounts[r])}'),
+      ],
+    ];
+  };
+
+  String _stateLabel(int i) {
+    if (c.isTree(i)) return 'arbre';
+    return switch (c.marks[i]) {
+      TentMark.none => 'vide',
+      TentMark.tent => c.hasConflict(i) ? 'tente mal placée' : 'tente',
+      TentMark.grass => 'herbe',
+    };
+  }
+
+  @override
+  bool shouldRebuildSemantics(_TentsPainter old) => true;
 
   @override
   bool shouldRepaint(_TentsPainter old) =>
