@@ -89,78 +89,42 @@ abstract final class LightsEngine {
   }
 
   /// Un minimum de touches (indices triés) qui éteint tout, ou `null` si la
-  /// grille est insoluble. Algèbre sur GF(2) : élimination de Gauss, puis on
-  /// parcourt les combinaisons du noyau pour trouver la plus courte.
+  /// grille est insoluble.
+  ///
+  /// Les touches de la première ligne imposent toutes les autres : une case
+  /// encore allumée ne peut plus être éteinte que par celle du dessous. On
+  /// essaie donc chaque première ligne (128 au plus) et on garde la solution
+  /// la plus courte. Chaque ligne tient sur [n] bits, sans grand entier, que
+  /// la version web ne saurait pas calculer.
   static List<int>? solve(List<bool> lit, int n) {
-    final m = n * n;
-    // Ligne i : équation de la case i ; bits 0..m-1 = touches, bit m = état.
-    final rows = <int>[];
-    for (var i = 0; i < m; i++) {
-      var row = lit[i] ? (1 << m) : 0;
-      for (final j in affected(n, i)) {
-        row |= 1 << j;
-      }
-      rows.add(row);
-    }
-    final pivotCol = <int>[];
-    var rank = 0;
-    for (var col = 0; col < m && rank < m; col++) {
-      var p = -1;
-      for (var r = rank; r < m; r++) {
-        if ((rows[r] >> col) & 1 == 1) {
-          p = r;
-          break;
-        }
-      }
-      if (p < 0) continue;
-      final tmp = rows[p];
-      rows[p] = rows[rank];
-      rows[rank] = tmp;
-      for (var r = 0; r < m; r++) {
-        if (r != rank && (rows[r] >> col) & 1 == 1) rows[r] ^= rows[rank];
-      }
-      pivotCol.add(col);
-      rank++;
-    }
-    for (var r = rank; r < m; r++) {
-      if ((rows[r] >> m) & 1 == 1) return null;
-    }
-    final isPivot = List<bool>.filled(m, false);
-    for (final c in pivotCol) {
-      isPivot[c] = true;
-    }
-    final free = [
-      for (var c = 0; c < m; c++)
-        if (!isPivot[c]) c,
+    final full = (1 << n) - 1;
+    final rows = [
+      for (var r = 0; r < n; r++)
+        [
+          for (var c = 0; c < n; c++)
+            if (lit[r * n + c]) 1 << c,
+        ].fold(0, (row, bit) => row | bit),
     ];
-    final mask = (1 << m) - 1;
     List<int>? best;
-    for (var combo = 0; combo < (1 << free.length); combo++) {
-      var x = 0;
-      for (var k = 0; k < free.length; k++) {
-        if ((combo >> k) & 1 == 1) x |= 1 << free[k];
+    for (var first = 0; first <= full; first++) {
+      final presses = <int>[];
+      var above = 0, current = first;
+      for (var r = 0; r < n; r++) {
+        presses.add(current);
+        final left =
+            (rows[r] ^ above ^ current ^ (current << 1) ^ (current >> 1)) &
+            full;
+        above = current;
+        current = left;
       }
-      for (var r = 0; r < rank; r++) {
-        // Valeur du pivot = état ^ somme des variables libres de la ligne.
-        var v = (rows[r] >> m) & 1;
-        v ^= _parity(rows[r] & x & mask);
-        if (v == 1) x |= 1 << pivotCol[r];
-      }
+      // Il resterait des cases allumées sur la dernière ligne.
+      if (current != 0) continue;
       final touches = [
-        for (var c = 0; c < m; c++)
-          if ((x >> c) & 1 == 1) c,
+        for (var i = 0; i < n * n; i++)
+          if ((presses[i ~/ n] >> (i % n)) & 1 == 1) i,
       ];
       if (best == null || touches.length < best.length) best = touches;
     }
     return best;
-  }
-
-  static int _parity(int v) {
-    var x = v, p = 0;
-    while (x != 0) {
-      p ^= 1;
-      x &= x - 1;
-    }
-    return p;
   }
 }

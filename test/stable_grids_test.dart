@@ -16,6 +16,16 @@ List<int> _prints(Iterable<int> Function(Prng rng, Difficulty d) grid) => [
 ];
 
 void main() {
+  // L'écriture en deux moitiés sert au web ; elle doit rester un vrai produit.
+  test('mul32 est le produit sur 32 bits', () {
+    final rng = Prng(5);
+    for (var i = 0; i < 2000; i++) {
+      final a = rng.nextUint32(), b = rng.nextUint32();
+      expect(mul32(a, b), (a * b) & 0xFFFFFFFF);
+    }
+    expect(mul32(0xFFFFFFFF, 0xFFFFFFFF), 1);
+  });
+
   for (final signs in [false, true]) {
     test('Binaire ${signs ? 'avec' : 'sans'} signes', () {
       expect(

@@ -10,8 +10,8 @@ class Prng {
   int nextUint32() {
     _state = (_state + 0x6D2B79F5) & 0xFFFFFFFF;
     var t = _state;
-    t = _imul(t ^ (t >>> 15), t | 1);
-    t ^= (t + _imul(t ^ (t >>> 7), t | 61)) & 0xFFFFFFFF;
+    t = mul32(t ^ (t >>> 15), t | 1);
+    t ^= (t + mul32(t ^ (t >>> 7), t | 61)) & 0xFFFFFFFF;
     return (t ^ (t >>> 14)) & 0xFFFFFFFF;
   }
 
@@ -44,15 +44,18 @@ class Prng {
     shuffle(list);
     return list;
   }
-
-  static int _imul(int a, int b) => (a * b) & 0xFFFFFFFF;
 }
+
+/// Produit sur 32 bits, exact aussi en JavaScript, où un entier n'a que 53
+/// bits utiles : sans lui, la version web tirerait d'autres grilles.
+int mul32(int a, int b) =>
+    ((a & 0xFFFF) * b + ((((a >>> 16) * b) & 0xFFFF) << 16)) & 0xFFFFFFFF;
 
 /// Mélange un entier en une graine bien répartie (splitmix32).
 int mixSeed(int value) {
   var z = (value + 0x9E3779B9) & 0xFFFFFFFF;
-  z = ((z ^ (z >>> 16)) * 0x85EBCA6B) & 0xFFFFFFFF;
-  z = ((z ^ (z >>> 13)) * 0xC2B2AE35) & 0xFFFFFFFF;
+  z = mul32(z ^ (z >>> 16), 0x85EBCA6B);
+  z = mul32(z ^ (z >>> 13), 0xC2B2AE35);
   return (z ^ (z >>> 16)) & 0xFFFFFFFF;
 }
 
@@ -61,7 +64,7 @@ int mixSeed(int value) {
 int stableHash(String text) {
   var h = 0x811C9DC5;
   for (final unit in text.codeUnits) {
-    h = ((h ^ unit) * 0x01000193) & 0xFFFFFFFF;
+    h = mul32(h ^ unit, 0x01000193);
   }
   return h;
 }
