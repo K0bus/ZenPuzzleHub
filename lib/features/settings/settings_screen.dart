@@ -228,7 +228,10 @@ class _Section extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Material(
               type: MaterialType.transparency,
-              child: Column(children: children),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
             ),
           ),
         ],
