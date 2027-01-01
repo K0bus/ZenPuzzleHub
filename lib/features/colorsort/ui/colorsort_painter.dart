@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../engine/colorsort_engine.dart';
 import '../state/colorsort_controller.dart';
 import 'colorsort_effects.dart';
 
@@ -19,6 +21,29 @@ const colorSortPalette = [
   Color(0xFFE07BB8), // rose
   Color(0xFFA67C52), // brun
 ];
+
+/// Noms lus par le lecteur d'écran, dans l'ordre de [colorSortPalette].
+const colorSortNames = [
+  'corail',
+  'orange',
+  'jaune',
+  'vert clair',
+  'jade',
+  'turquoise',
+  'bleu',
+  'violet',
+  'rose',
+  'brun',
+];
+
+/// Libellé du tube [i] : « Tube 3, sommet bleu, 2 sur 4 ».
+String tubeLabel(List<int> tube, int i, int cap) {
+  if (tube.isEmpty) return 'Tube ${i + 1}, vide';
+  final name = colorSortNames[tube.last % colorSortNames.length];
+  return ColorSortEngine.isDone(tube, cap)
+      ? 'Tube ${i + 1}, terminé, $name'
+      : 'Tube ${i + 1}, sommet $name, ${tube.length} sur $cap';
+}
 
 /// Disposition des tubes dans la zone de jeu.
 class SortLayout {
@@ -250,6 +275,26 @@ class ColorSortPainter extends CustomPainter {
       );
     }
   }
+
+  /// Un bouton par tube pour le lecteur d'écran.
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    if (tubes.isEmpty || size.width < 8 || size.height < 8) return const [];
+    final lay = SortLayout(size, tubes.length, capacity);
+    return [
+      for (var i = 0; i < tubes.length; i++)
+        CustomPainterSemantics(
+          rect: lay.hit(i),
+          properties: SemanticsProperties(
+            label: tubeLabel(tubes[i], i, capacity),
+            button: true,
+            selected: selected == i,
+            textDirection: TextDirection.ltr,
+            onTap: () => fx.tap(i),
+          ),
+        ),
+    ];
+  };
 
   /// Petite forme sombre, propre à chaque couleur (pour les daltoniens).
   void _glyph(Canvas canvas, int color, Offset c, double r) {

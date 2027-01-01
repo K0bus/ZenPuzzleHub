@@ -36,7 +36,8 @@ class _ColorSortGame extends ConsumerStatefulWidget {
 }
 
 class _ColorSortGameState extends ConsumerState<_ColorSortGame> {
-  late final ColorSortController _c = ColorSortController(widget.puzzle);
+  late final ColorSortController _c = ColorSortController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -142,6 +143,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           height: _size.height,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            // Chaque tube a son propre bouton (voir le painter).
+            excludeFromSemantics: true,
             onTapDown: (d) {
               final i = SortLayout(
                 _size,
