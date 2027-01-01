@@ -8,6 +8,7 @@ import '../../../core/feedback/feedback_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
+import '../../../core/widgets/number_labels.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../engine/nonogram_engine.dart';
 import '../state/nonogram_controller.dart';
@@ -43,7 +44,7 @@ class _NonogramGameState extends State<_NonogramGame>
   late final EffectsClock _clock = EffectsClock(this);
   late final NonogramEffects _fx;
   final _repaint = ValueNotifier<int>(0);
-  final _labels = _Labels();
+  final _labels = NumberLabels(height: 1);
 
   /// Dernière case touchée (met en valeur sa ligne et sa colonne).
   int? _focus;
@@ -258,38 +259,6 @@ class NonogramGeo {
   double get unitsH => gh + puzzle.size;
 }
 
-/// Cache des `TextPainter` des nombres : un par (texte, taille, couleur), donc
-/// renouvelé de lui-même quand le thème ou la taille change.
-class _Labels {
-  final Map<(String, double, int), TextPainter> _cache = {};
-
-  TextPainter get(String s, double size, Color color) {
-    final key = (s, size, color.toARGB32());
-    final hit = _cache[key];
-    if (hit != null) return hit;
-    if (_cache.length > 200) dispose();
-    return _cache[key] = TextPainter(
-      text: TextSpan(
-        text: s,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-          height: 1,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-  }
-
-  void dispose() {
-    for (final tp in _cache.values) {
-      tp.dispose();
-    }
-    _cache.clear();
-  }
-}
-
 class _BoardPainter extends CustomPainter {
   _BoardPainter({
     required Listenable repaint,
@@ -308,7 +277,7 @@ class _BoardPainter extends CustomPainter {
   final NonogramEffects fx;
   final int? Function() focus;
   final ColorScheme scheme;
-  final _Labels labels;
+  final NumberLabels labels;
 
   void _text(
     Canvas canvas,

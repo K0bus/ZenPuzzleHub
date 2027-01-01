@@ -8,6 +8,7 @@ import '../../../core/feedback/feedback_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
+import '../../../core/widgets/number_labels.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
 import '../engine/hashi_engine.dart';
@@ -88,7 +89,7 @@ class _Board extends StatefulWidget {
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   late final EffectsClock _clock = EffectsClock(this);
   late final HashiEffects _fx;
-  final _labels = _Labels();
+  final _labels = NumberLabels();
 
   int? _selected;
   int? _dragFrom;
@@ -263,37 +264,6 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Cache des `TextPainter` des nombres : un par (texte, taille, couleur), donc
-/// renouvelé de lui-même quand le thème ou la taille change.
-class _Labels {
-  final Map<(String, double, int), TextPainter> _cache = {};
-
-  TextPainter get(String s, double size, Color color) {
-    final key = (s, size, color.toARGB32());
-    final hit = _cache[key];
-    if (hit != null) return hit;
-    if (_cache.length > 200) dispose();
-    return _cache[key] = TextPainter(
-      text: TextSpan(
-        text: s,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-  }
-
-  void dispose() {
-    for (final tp in _cache.values) {
-      tp.dispose();
-    }
-    _cache.clear();
-  }
-}
-
 class _HashiPainter extends CustomPainter {
   _HashiPainter({
     required Listenable repaint,
@@ -314,7 +284,7 @@ class _HashiPainter extends CustomPainter {
   final int? dragFrom;
   final Offset? dragPos;
   final ColorScheme scheme;
-  final _Labels labels;
+  final NumberLabels labels;
 
   @override
   void paint(Canvas canvas, Size size) {
