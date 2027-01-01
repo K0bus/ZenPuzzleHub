@@ -14,6 +14,7 @@ import 'package:zen_puzzle_hub/core/widgets/zen_ui.dart';
 import 'package:zen_puzzle_hub/features/hub/game_routes.dart';
 import 'package:zen_puzzle_hub/features/hub/hub_screen.dart';
 import 'package:zen_puzzle_hub/features/lights/state/lights_controller.dart';
+import 'package:zen_puzzle_hub/features/parcels/state/parcels_controller.dart';
 
 const _session = GameSession(
   kind: GameKind.lights,
@@ -150,6 +151,43 @@ void main() {
     }
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
+
+  testWidgets(
+    'tout annuler après un passage en arrière-plan oublie la partie',
+    (tester) async {
+      await start(tester);
+      TutorialPrefs.markSeen(
+        container.read(prefsStoreProvider),
+        GameKind.parcels,
+      );
+      openGame(
+        tester.element(find.byType(HubScreen)),
+        const GameSession(
+          kind: GameKind.parcels,
+          type: SessionType.free,
+          difficulty: Difficulty.easy,
+          seed: 77,
+          variant: 'standard',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final c =
+          tester.widget<GameScaffold>(find.byType(GameScaffold)).controller
+              as ParcelsController;
+      c
+        ..tap(0)
+        ..tap(1);
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(container.read(savedGamesProvider), hasLength(1));
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      c.undo();
+      await back(tester);
+      expect(container.read(savedGamesProvider), isEmpty);
+    },
+  );
 
   testWidgets('gagner efface la sauvegarde', (tester) async {
     await start(tester);
