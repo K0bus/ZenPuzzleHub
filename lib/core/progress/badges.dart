@@ -77,6 +77,42 @@ final badges = <Achievement>[
     icon: Icons.timer_outlined,
     test: (s) => s.totalSeconds >= 3600,
   ),
+  Achievement(
+    id: 'perfect25',
+    title: 'Main sûre',
+    description: 'Terminer 25 grilles sans erreur.',
+    icon: Icons.verified_outlined,
+    test: (s) => s.totalPerfect >= 25,
+  ),
+  Achievement(
+    id: 'streak30',
+    title: 'Trente jours',
+    description: 'Une série de 30 jours (un jour de grâce par semaine).',
+    icon: Icons.nights_stay_outlined,
+    test: (s) => s.bestStreak >= 30,
+  ),
+  Achievement(
+    id: 'wins200',
+    title: 'Deux cents grilles',
+    description: 'Terminer 200 grilles.',
+    icon: Icons.apps_rounded,
+    test: (s) => s.totalWins >= 200,
+  ),
+  Achievement(
+    id: 'expert5',
+    title: 'Grand maître',
+    description: 'Terminer une grille Maître dans cinq jeux.',
+    icon: Icons.diamond_outlined,
+    test: (s) =>
+        s.games.values.where((g) => g.best.containsKey('expert')).length >= 5,
+  ),
+  Achievement(
+    id: 'zen_ten',
+    title: 'Dix heures zen',
+    description: 'Cumuler dix heures de jeu apaisé.',
+    icon: Icons.self_improvement_outlined,
+    test: (s) => s.totalSeconds >= 36000,
+  ),
 ];
 
 Achievement? badgeById(String id) {

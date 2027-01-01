@@ -162,6 +162,15 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
     ref.read(savedGamesProvider.notifier).save(widget.session, c.snapshot());
   }
 
+  /// Défi suivant de la même journée, après une victoire au défi du jour.
+  VoidCallback? _nextDaily(Progress progress) {
+    final date = widget.session.date;
+    if (widget.session.type != SessionType.daily || date == null) return null;
+    final kind = progress.nextDaily(widget.session.kind, date);
+    if (kind == null) return null;
+    return () => openNextDaily(context, GameSession.daily(kind, date));
+  }
+
   void _restart() {
     ref.read(savedGamesProvider.notifier).discard(widget.session);
     replaceGame(context, widget.session.withSave(null));
@@ -188,7 +197,12 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
       Haptics.success();
       _reward = ref
           .read(progressProvider.notifier)
-          .recordWin(widget.session, c.elapsed, perfect: c.perfect);
+          .recordWin(
+            widget.session,
+            c.elapsed,
+            perfect: c.perfect,
+            hints: c.hintsUsed,
+          );
       if (!MediaQuery.disableAnimationsOf(context)) {
         _pendingGain = _reward.pebbles + _reward.bonus;
       }
@@ -488,6 +502,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold>
                                 onLand: _onPebblesLanded,
                                 onNext: () =>
                                     replaceGame(context, widget.session.next()),
+                                onNextDaily: _nextDaily(progress),
                                 onRetry: _restart,
                                 onHome: () => Navigator.of(context).pop(),
                               ),

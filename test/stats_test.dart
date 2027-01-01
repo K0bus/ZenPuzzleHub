@@ -259,4 +259,31 @@ void main() {
       expect(back.stats.game(GameKind.sudoku).wins, 5);
     });
   });
+
+  test('record par mode et grilles par jour', () async {
+    final c = await container();
+    final p = c.read(progressProvider.notifier);
+    WinReward play(String variant, int seconds) => p.recordWin(
+      GameSession.free(GameKind.sudoku, Difficulty.easy, variant),
+      Duration(seconds: seconds),
+      perfect: true,
+    );
+    expect(play('classic9', 300).record, isFalse);
+    // Un autre mode pose son propre temps : rien n'est battu.
+    expect(play('mini6', 60).record, isFalse);
+    expect(play('classic9', 300).record, isFalse);
+    expect(play('classic9', 250).record, isTrue);
+
+    final s = Stats.fromJson(
+      jsonDecode(jsonEncode(c.read(statsProvider).toJson()))
+          as Map<String, dynamic>,
+    );
+    final g = s.game(GameKind.sudoku);
+    expect(g.modeBest['classic9|easy'], 250);
+    expect(g.modeBest['mini6|easy'], 60);
+    expect(g.best['easy'], 60);
+    expect(g.average, 228);
+    expect(s.winsOn(today()), 4);
+    expect(s.winsOn(dayBefore(today())), 0);
+  });
 }

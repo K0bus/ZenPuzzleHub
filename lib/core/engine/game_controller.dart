@@ -22,6 +22,9 @@ abstract class GameController extends ChangeNotifier {
   final int? maxLives;
   int? lives;
   int mistakes = 0;
+
+  /// Indices demandés pendant la partie.
+  int hintsUsed = 0;
   GameStatus status = GameStatus.playing;
   Hint? hint;
   String? message;
@@ -66,6 +69,7 @@ abstract class GameController extends ChangeNotifier {
     'print': fingerprint,
     'ms': elapsed.inMilliseconds,
     'mistakes': mistakes,
+    'hints': hintsUsed,
     if (lives != null) 'lives': lives,
     'state': saveState(),
   };
@@ -79,6 +83,7 @@ abstract class GameController extends ChangeNotifier {
       if (saved['print'] != fingerprint) return false;
       final ms = saved['ms'] as int;
       final errors = saved['mistakes'] as int;
+      final hints = saved['hints'] as int? ?? 0;
       final left = saved['lives'] as int?;
       if (maxLives == null
           ? left != null
@@ -88,6 +93,7 @@ abstract class GameController extends ChangeNotifier {
       restoreState(saved['state'] as Map<String, dynamic>);
       _before = Duration(milliseconds: ms);
       mistakes = errors;
+      hintsUsed = hints;
       lives = left;
       return resumed = true;
     } catch (_) {
@@ -101,6 +107,7 @@ abstract class GameController extends ChangeNotifier {
   void showHint() {
     if (isOver) return;
     hint = computeHint();
+    hintsUsed++;
     message = null;
     notifyListeners();
   }
