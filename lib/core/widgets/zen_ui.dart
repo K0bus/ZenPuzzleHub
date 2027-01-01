@@ -216,7 +216,10 @@ class ZenBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return ClipRRect(
       borderRadius: BorderRadius.circular(height),
+      // Toute la largeur offerte : sinon le fond suivrait le remplissage, et
+      // la barre paraîtrait toujours pleine.
       child: SizedBox(
+        width: double.infinity,
         height: height,
         child: Stack(
           children: [

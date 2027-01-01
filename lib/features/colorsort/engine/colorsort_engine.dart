@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/engine/difficulty.dart';
 import '../../../core/engine/game_session.dart';
 import '../../../core/seed/prng.dart';
@@ -179,25 +181,44 @@ abstract final class ColorSortEngine {
 
   // --- Solveur --------------------------------------------------------------
 
-  static String _key(List<List<int>> tubes) {
-    final parts = [
-      for (final t in tubes) String.fromCharCodes([for (final c in t) c + 48]),
-    ]..sort();
-    return parts.join('|');
+  // Le solveur range un tube dans un entier : 4 bits par unité (couleur + 1),
+  // le sommet dans les bits de poids faible, 0 pour un tube vide.
+
+  static int _pack(List<int> tube) =>
+      tube.fold(0, (packed, color) => packed << 4 | (color + 1));
+
+  static int _packedLength(int tube) => (tube.bitLength + 3) >> 2;
+
+  /// Unités de la couche supérieure d'un tube compact non vide.
+  static int _packedRun(int tube) {
+    final top = tube & 15;
+    var run = 1;
+    while ((tube >>= 4) & 15 == top) {
+      run++;
+    }
+    return run;
   }
 
-  /// Heuristique : plus c'est bas, plus on est proche de la fin.
-  static int _cost(List<List<int>> tubes, int cap) {
-    var cost = 0;
-    for (final t in tubes) {
-      if (t.isEmpty) continue;
-      if (isDone(t, cap)) continue;
-      cost += 2;
-      for (var i = 1; i < t.length; i++) {
-        if (t[i] != t[i - 1]) cost += 3;
-      }
+  /// Part d'un tube dans la clé d'un état. La clé est la somme de ces parts
+  /// (64 bits) : elle ignore l'ordre des tubes et se met à jour en ne
+  /// touchant que les deux tubes d'un versement.
+  static int _mix(int tube) {
+    var z = (tube + 1) * 0x1E3779B97F4A7C15;
+    z = (z ^ (z >>> 30)) * 0x3F58476D1CE4E5B9;
+    z = (z ^ (z >>> 27)) * 0x14D049BB133111EB;
+    return z ^ (z >>> 31);
+  }
+
+  /// Heuristique d'un tube compact : 0 s'il est vide ou terminé. Plus la somme
+  /// des tubes est basse, plus on est proche de la fin (0 : gagné).
+  static int _cost(int tube, int cap) {
+    if (tube == 0) return 0;
+    var breaks = 0, length = 1;
+    for (var t = tube; t >> 4 != 0; t >>= 4) {
+      if (t & 15 != (t >> 4) & 15) breaks++;
+      length++;
     }
-    return cost;
+    return breaks == 0 && length == cap ? 0 : 2 + 3 * breaks;
   }
 
   /// Cherche une suite de versements qui résout [start] (recherche gloutonne
@@ -207,33 +228,55 @@ abstract final class ColorSortEngine {
     int cap, {
     int maxNodes = 60000,
   }) {
+    assert(cap <= 8 && start.every((t) => t.every((c) => c < 15)));
     if (isSolved(start, cap)) return const [];
-    final seen = <String>{_key(start)};
-    final open = _Heap();
-    open.add(
-      _Node(_cost(start, cap), [for (final t in start) List.of(t)], null, null),
-    );
+    final root = Uint32List.fromList([for (final t in start) _pack(t)]);
+    final n = root.length;
+    final seen = <int>{root.fold(0, (key, t) => key + _mix(t))};
+    final open = _Heap()
+      ..add(
+        _Node(root.fold(0, (sum, t) => sum + _cost(t, cap)), seen.first, root),
+      );
     var nodes = 0;
     while (open.isNotEmpty && nodes < maxNodes) {
       final node = open.removeFirst();
       nodes++;
       final tubes = node.tubes;
-      for (var from = 0; from < tubes.length; from++) {
+      for (var from = 0; from < n; from++) {
         final src = tubes[from];
-        if (src.isEmpty) continue;
-        final srcMono = src.every((c) => c == src.first);
-        for (var to = 0; to < tubes.length; to++) {
+        if (src == 0) continue;
+        final color = src & 15;
+        final run = _packedRun(src);
+        final srcMono = run == _packedLength(src);
+        // Coût et clé sans la source.
+        final cost = node.cost - _cost(src, cap);
+        final key = node.key - _mix(src);
+        for (var to = 0; to < n; to++) {
           if (to == from) continue;
           final dst = tubes[to];
           // Un tube uniforme vers un tube vide : tourner en rond.
-          if (srcMono && dst.isEmpty) continue;
-          final n = pourable(tubes, cap, from, to);
-          if (n == 0) continue;
-          final next = [for (final t in tubes) List.of(t)];
-          final p = pour(next, cap, from, to)!;
-          if (!seen.add(_key(next))) continue;
-          final child = _Node(_cost(next, cap), next, node, p);
-          if (isSolved(next, cap)) return child.path();
+          if (dst == 0 ? srcMono : dst & 15 != color) continue;
+          final room = cap - _packedLength(dst);
+          if (room <= 0) continue;
+          final count = run < room ? run : room;
+          final newSrc = src >> 4 * count;
+          var newDst = dst;
+          for (var k = 0; k < count; k++) {
+            newDst = newDst << 4 | color;
+          }
+          final newKey = key - _mix(dst) + _mix(newSrc) + _mix(newDst);
+          if (!seen.add(newKey)) continue;
+          final next = Uint32List.fromList(tubes)
+            ..[from] = newSrc
+            ..[to] = newDst;
+          final child = _Node(
+            cost - _cost(dst, cap) + _cost(newSrc, cap) + _cost(newDst, cap),
+            newKey,
+            next,
+            node,
+            Pour(from, to, count, color - 1),
+          );
+          if (child.cost == 0) return child.path();
           open.add(child);
         }
       }
@@ -242,11 +285,13 @@ abstract final class ColorSortEngine {
   }
 }
 
+/// Un état exploré par le solveur : ses tubes compacts, son coût et sa clé.
 class _Node {
-  _Node(this.cost, this.tubes, this.parent, this.move);
+  _Node(this.cost, this.key, this.tubes, [this.parent, this.move]);
 
   final int cost;
-  final List<List<int>> tubes;
+  final int key;
+  final Uint32List tubes;
   final _Node? parent;
   final Pour? move;
 

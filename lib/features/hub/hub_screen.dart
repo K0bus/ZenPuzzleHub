@@ -71,6 +71,7 @@ class HubScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
+                        const SizedBox(width: 10),
                         PebblePill(count: progress.pebbles),
                         const SizedBox(width: 8),
                         SquareButton(
@@ -194,9 +195,13 @@ class HubScreen extends ConsumerWidget {
                                 const SizedBox(height: 6),
                                 Row(
                                   children: [
-                                    Text(
-                                      "Aujourd'hui $dailyDone / ${daily.length}",
-                                      style: muted,
+                                    Flexible(
+                                      flex: 2,
+                                      child: Text(
+                                        "Aujourd'hui $dailyDone / "
+                                        '${daily.length}',
+                                        style: muted,
+                                      ),
                                     ),
                                     const SizedBox(width: 14),
                                     Expanded(

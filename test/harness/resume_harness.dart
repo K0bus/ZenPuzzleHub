@@ -82,3 +82,21 @@ Future<void> expectScreenResumes(
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 2));
 }
+
+/// Ouvre l'écran de [session] avec la partie [c] et vérifie qu'il reprend
+/// exactement cet état, sans exception. Renvoie le contrôleur de l'écran.
+Future<GameController> openSaved(
+  WidgetTester tester,
+  GameSession session,
+  GameController c,
+) async {
+  final shown = await openGame(
+    tester,
+    session.withSave(stored(c)),
+    size: const Size(411, 891),
+  );
+  expect(shown.resumed, isTrue);
+  expect(stateOf(shown), stateOf(c));
+  expect(tester.takeException(), isNull);
+  return shown;
+}

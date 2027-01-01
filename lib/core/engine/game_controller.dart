@@ -50,19 +50,18 @@ abstract class GameController extends ChangeNotifier {
 
   /// Empreinte de la grille de départ (voir [gridHash]) : une sauvegarde
   /// n'est reprise que si le générateur redonne exactement la même grille.
-  int get fingerprint => 0;
+  int get fingerprint;
 
   /// État du joueur en JSON (sans la grille, régénérée depuis la graine).
   @protected
-  Map<String, dynamic> saveState() => const {};
+  Map<String, dynamic> saveState();
 
   /// Remet l'état écrit par [saveState]. Doit tout lire et vérifier AVANT de
   /// modifier quoi que ce soit, et lever une exception si une donnée est
   /// invalide : la partie repart alors de zéro. Sans haptique ni
   /// `notifyListeners`, car appelé pendant la construction de l'écran.
   @protected
-  void restoreState(Map<String, dynamic> json) =>
-      throw UnsupportedError('reprise');
+  void restoreState(Map<String, dynamic> json);
 
   /// Sauvegarde complète de la partie en cours.
   Map<String, dynamic> snapshot() => {

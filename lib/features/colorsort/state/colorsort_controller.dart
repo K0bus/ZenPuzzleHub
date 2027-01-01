@@ -28,6 +28,46 @@ class ColorSortController extends GameController {
   /// Tube supplémentaire offert, une seule fois.
   bool extraUsed = false;
 
+  @override
+  int get fingerprint => gridHash([
+    capacity,
+    for (final t in puzzle.tubes) ...[t.length, ...t],
+  ]);
+
+  /// Les versements suffisent : rejoués depuis la grille de départ, ils
+  /// redonnent les tubes et l'historique d'annulation.
+  @override
+  Map<String, dynamic> saveState() => {
+    'extra': extraUsed,
+    'pours': [
+      for (final p in _history) ...[p.from, p.to],
+    ],
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final extra = json['extra'] as bool;
+    final flat = List<int>.from(json['pours'] as List);
+    if (flat.length.isOdd) throw const FormatException('tubes : versements');
+    final next = [for (final t in puzzle.tubes) List.of(t), if (extra) <int>[]];
+    final history = <Pour>[];
+    for (var k = 0; k < flat.length; k += 2) {
+      final p = ColorSortEngine.pour(next, capacity, flat[k], flat[k + 1]);
+      if (p == null) throw const FormatException('tubes : versement');
+      history.add(p);
+    }
+    if (ColorSortEngine.isSolved(next, capacity)) {
+      throw const FormatException('tubes : partie finie');
+    }
+    tubes
+      ..clear()
+      ..addAll(next);
+    _history
+      ..clear()
+      ..addAll(history);
+    extraUsed = extra;
+  }
+
   void tap(int i) {
     if (isOver) return;
     hint = null;
@@ -52,15 +92,10 @@ class ColorSortController extends GameController {
     }
     final p = ColorSortEngine.pour(tubes, capacity, from, i);
     if (p == null) {
-      Haptics.error();
-      final dst = tubes[i];
-      say(
-        dst.length >= capacity
-            ? 'Ce tube est plein.'
-            : 'Il faut une couleur identique au sommet, ou un tube vide.',
-      );
-      // Un tube non vide devient la nouvelle source : on enchaîne sans gêne.
-      selected = dst.isNotEmpty && dst.length < capacity ? i : null;
+      // Versement impossible : ce tube (forcément non vide) devient la
+      // nouvelle source, sans erreur, et on enchaîne.
+      selected = i;
+      Haptics.tap();
       notifyListeners();
       return;
     }
@@ -69,12 +104,14 @@ class ColorSortController extends GameController {
     lastPour = p;
     lastWasUndo = false;
     pourSerial++;
-    if (ColorSortEngine.isDone(tubes[i], capacity)) {
+    if (ColorSortEngine.isSolved(tubes, capacity)) {
+      // La fin de partie a sa propre vibration (GameScaffold).
+      win();
+    } else if (ColorSortEngine.isDone(tubes[i], capacity)) {
       Haptics.success();
     } else {
       Haptics.tick();
     }
-    if (ColorSortEngine.isSolved(tubes, capacity)) win();
     notifyListeners();
   }
 

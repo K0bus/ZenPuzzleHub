@@ -48,7 +48,50 @@ void main() {
     c.tap(1); // 1 sur 0 : impossible
     expect(c.tubes, _puzzle.tubes);
     expect(c.moves, 0);
-    expect(c.message, isNotNull);
+    // Le tube touché, même plein, devient la nouvelle source, sans reproche.
+    expect(c.selected, 1);
+    expect(c.message, isNull);
+    c.tap(2);
+    expect(c.tubes, [
+      [0, 1],
+      [1],
+      [0],
+    ]);
+  });
+
+  test('un versement refusé ne vibre pas comme une erreur', () {
+    final calls = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            calls.add(call.arguments as String);
+            return null;
+          });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final c = ColorSortController(_puzzle)
+      ..tap(0)
+      ..tap(1);
+    expect(calls.last, 'HapticFeedbackType.selectionClick');
+    // Le dernier versement ne vibre pas : la fin de partie le fait.
+    c
+      ..tap(1)
+      ..undo();
+    for (final (a, b) in [(0, 2), (1, 0), (2, 1)]) {
+      c.tap(a);
+      calls.clear();
+      c.tap(b);
+      expect(calls.length, c.isOver ? 0 : 1);
+    }
+    expect(c.status, GameStatus.won);
+  });
+
+  test('libellé d\'accessibilité d\'un tube', () {
+    expect(tubeLabel([0, 6], 2, 4), 'Tube 3, sommet bleu, 2 sur 4');
+    expect(tubeLabel([], 0, 4), 'Tube 1, vide');
+    expect(tubeLabel([4, 4], 1, 2), 'Tube 2, terminé, jade');
+    expect(colorSortNames.length, colorSortPalette.length);
   });
 
   test('gagne en rangeant chaque couleur', () {
