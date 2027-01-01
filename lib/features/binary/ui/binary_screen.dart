@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
@@ -90,6 +92,8 @@ class _BinaryGameState extends State<_BinaryGame>
             final n = _c.size;
             final cs = box.maxWidth / n;
             return GestureDetector(
+              // Chaque case a sa propre action (semanticsBuilder du peintre).
+              excludeFromSemantics: true,
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) {
                 final col = (d.localPosition.dx / cs).floor().clamp(0, n - 1);
@@ -97,9 +101,14 @@ class _BinaryGameState extends State<_BinaryGame>
                 _c.tap(row * n + col);
               },
               child: RepaintBoundary(
-                child: CustomPaint(
-                  size: Size.square(box.maxWidth),
-                  painter: _BinaryPainter(_c, scheme, _fx, _signs),
+                // Un nouveau peintre à chaque coup, pour que les libellés
+                // d'accessibilité suivent l'état.
+                child: ListenableBuilder(
+                  listenable: _c,
+                  builder: (context, _) => CustomPaint(
+                    size: Size.square(box.maxWidth),
+                    painter: _BinaryPainter(_c, scheme, _fx, _signs),
+                  ),
                 ),
               ),
             );
@@ -140,12 +149,17 @@ class _SignGlyphs {
 
 class _BinaryPainter extends CustomPainter {
   _BinaryPainter(this.c, this.scheme, this.fx, this.signs)
-    : super(repaint: Listenable.merge([c, fx.clock]));
+    : _spoken = [...c.cells, c.hint],
+      super(repaint: Listenable.merge([c, fx.clock]));
 
   final BinaryController c;
   final ColorScheme scheme;
   final BinaryEffects fx;
   final _SignGlyphs signs;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<Object?> _spoken;
 
   final Paint _fill = Paint();
   final Paint _ray = Paint()..strokeCap = StrokeCap.round;
@@ -276,6 +290,52 @@ class _BinaryPainter extends CustomPainter {
     final tp = signs.get(s == signSame, d * 0.78, scheme.onSurfaceVariant);
     tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / n;
+    final hinted = c.hint?.cells ?? const <int>[];
+    return [
+      for (var i = 0; i < n * n; i++)
+        boardNode(
+          Rect.fromLTWH(i % n * cs, i ~/ n * cs, cs, cs),
+          cellLabel(i, n, [
+            switch (c.cells[i]) {
+              0 => 'vide',
+              sun => 'soleil',
+              _ => 'lune',
+            },
+            if (c.isGiven(i)) 'fixe',
+            if (c.conflicts.contains(i)) 'en conflit',
+            ..._signLabels(i),
+            if (hinted.contains(i)) 'indice',
+          ]),
+          onTap: () => c.tap(i),
+        ),
+    ];
+  };
+
+  /// Signes qui relient la case [i] à ses voisines (« pareil à droite »).
+  List<String> _signLabels(int i) {
+    final n = c.size, r = i ~/ n, col = i % n;
+    final h = c.puzzle.hSigns, v = c.puzzle.vSigns;
+    String text(int sign, String where) => switch (sign) {
+      0 => '',
+      signSame => 'pareil $where',
+      _ => 'différent $where',
+    };
+    return [
+      if (r > 0) text(v[i - n], 'en haut'),
+      if (col < n - 1) text(h[r * (n - 1) + col], 'à droite'),
+      if (r < n - 1) text(v[i], 'en bas'),
+      if (col > 0) text(h[r * (n - 1) + col - 1], 'à gauche'),
+    ];
+  }
+
+  @override
+  bool shouldRebuildSemantics(_BinaryPainter old) =>
+      old.c != c || !listEquals(old._spoken, _spoken);
 
   @override
   bool shouldRepaint(_BinaryPainter old) =>

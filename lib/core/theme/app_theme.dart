@@ -27,6 +27,20 @@ abstract final class ZenColors {
     Color(0xFFE7BFD3),
     Color(0xFFB4BEDF),
   ];
+
+  /// Noms des couleurs de [regions], pour les lecteurs d'écran.
+  static const regionNames = [
+    'corail',
+    'lilas',
+    'turquoise',
+    'jaune',
+    'gris',
+    'brun',
+    'pêche',
+    'vert',
+    'rose',
+    'bleu',
+  ];
 }
 
 abstract final class AppTheme {

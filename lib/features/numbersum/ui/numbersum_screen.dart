@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../engine/numbersum_engine.dart';
@@ -80,6 +81,7 @@ class _Board extends StatelessWidget {
                       for (var col = 0; col < n; col++)
                         _cell(context, r * n + col, cs, hinted, scheme),
                       _Target(
+                        name: 'ligne ${r + 1}',
                         size: cs,
                         target: c.puzzle.rowTargets[r],
                         current: c.lineSum(c.rowCells(r)),
@@ -95,6 +97,7 @@ class _Board extends StatelessWidget {
                   children: [
                     for (var col = 0; col < n; col++)
                       _Target(
+                        name: 'colonne ${col + 1}',
                         size: cs,
                         target: c.puzzle.colTargets[col],
                         current: c.lineSum(c.colCells(col)),
@@ -126,50 +129,72 @@ class _Board extends StatelessWidget {
     var bg = scheme.surfaceContainerHigh;
     if (hinted.contains(i)) bg = ZenColors.amber.withValues(alpha: 0.35);
     if (c.errorCell == i) bg = ZenColors.error.withValues(alpha: 0.35);
-    return GestureDetector(
-      onTap: () => c.tap(i),
-      onLongPress: () => c.tap(i, longPress: true),
-      child: AnimatedScale(
-        // Une case retirée se tasse doucement ; une case gardée « respire ».
-        scale: removed ? 0.78 : (mark == CellMark.kept ? 1.0 : 0.96),
-        duration: ms(320),
-        curve: removed ? Curves.easeInCubic : Curves.easeOutBack,
-        child: AnimatedContainer(
+    void press() => c.tap(i);
+    void longPress() => c.tap(i, longPress: true);
+    final semantics = cellLabel(i, c.size, [
+      '${c.puzzle.values[i]}',
+      switch (mark) {
+        CellMark.none => 'libre',
+        CellMark.kept => 'gardée',
+        CellMark.removed => 'retirée',
+      },
+      if (locked) 'verrouillée',
+      if (c.errorCell == i) 'refusée',
+      if (hinted.contains(i)) 'indice',
+    ]);
+    return Semantics(
+      container: true,
+      button: true,
+      label: semantics,
+      onTap: press,
+      onLongPress: longPress,
+      onLongPressHint: c.eraseMode ? 'garder' : 'retirer',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: press,
+        onLongPress: longPress,
+        child: AnimatedScale(
+          // Une case retirée se tasse doucement ; une case gardée « respire ».
+          scale: removed ? 0.78 : (mark == CellMark.kept ? 1.0 : 0.96),
           duration: ms(320),
-          curve: Curves.easeOutCubic,
-          width: cs - cs * 0.12,
-          height: cs - cs * 0.12,
-          margin: EdgeInsets.all(cs * 0.06),
-          decoration: BoxDecoration(
-            color: removed
-                ? Colors.transparent
-                : locked && mark != CellMark.kept
-                ? Color.alphaBlend(ZenColors.jade.withValues(alpha: 0.10), bg)
-                : bg,
-            borderRadius: BorderRadius.circular(cs * (removed ? 0.5 : 0.28)),
-            border: Border.all(
-              color: mark == CellMark.kept
-                  ? ZenColors.jade
-                  : removed
-                  ? scheme.outlineVariant
-                  : Colors.transparent,
-              width: 2,
+          curve: removed ? Curves.easeInCubic : Curves.easeOutBack,
+          child: AnimatedContainer(
+            duration: ms(320),
+            curve: Curves.easeOutCubic,
+            width: cs - cs * 0.12,
+            height: cs - cs * 0.12,
+            margin: EdgeInsets.all(cs * 0.06),
+            decoration: BoxDecoration(
+              color: removed
+                  ? Colors.transparent
+                  : locked && mark != CellMark.kept
+                  ? Color.alphaBlend(ZenColors.jade.withValues(alpha: 0.10), bg)
+                  : bg,
+              borderRadius: BorderRadius.circular(cs * (removed ? 0.5 : 0.28)),
+              border: Border.all(
+                color: mark == CellMark.kept
+                    ? ZenColors.jade
+                    : removed
+                    ? scheme.outlineVariant
+                    : Colors.transparent,
+                width: 2,
+              ),
             ),
-          ),
-          child: Center(
-            child: AnimatedOpacity(
-              duration: ms(320),
-              opacity: removed ? 0.2 : (locked ? 0.75 : 1),
-              child: AnimatedDefaultTextStyle(
-                duration: ms(220),
-                style: TextStyle(
-                  fontSize: cs * (removed ? 0.3 : 0.4),
-                  fontWeight: mark == CellMark.kept
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  color: scheme.onSurface,
+            child: Center(
+              child: AnimatedOpacity(
+                duration: ms(320),
+                opacity: removed ? 0.2 : (locked ? 0.75 : 1),
+                child: AnimatedDefaultTextStyle(
+                  duration: ms(220),
+                  style: TextStyle(
+                    fontSize: cs * (removed ? 0.3 : 0.4),
+                    fontWeight: mark == CellMark.kept
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: scheme.onSurface,
+                  ),
+                  child: Text('${c.puzzle.values[i]}'),
                 ),
-                child: Text('${c.puzzle.values[i]}'),
               ),
             ),
           ),
@@ -184,6 +209,7 @@ class _Board extends StatelessWidget {
 /// quand la cible est atteinte (et la déverrouille ensuite).
 class _Target extends StatelessWidget {
   const _Target({
+    required this.name,
     required this.size,
     required this.target,
     required this.current,
@@ -191,6 +217,8 @@ class _Target extends StatelessWidget {
     required this.onTap,
   });
 
+  /// « ligne 2 » ou « colonne 3 », pour le lecteur d'écran.
+  final String name;
   final double size;
   final int target;
   final int current;
@@ -210,59 +238,68 @@ class _Target extends StatelessWidget {
         : current < target
         ? ZenColors.error
         : scheme.onSurfaceVariant;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Semantics(
+      container: true,
+      button: true,
+      label:
+          '$name, somme à atteindre $target, somme actuelle $current'
+          '${locked ? ', verrouillée' : ''}',
       onTap: onTap,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Padding(
-          padding: EdgeInsets.all(size * 0.1),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: ratio),
-            duration: dur,
-            curve: Curves.easeOutCubic,
-            builder: (context, v, _) => CustomPaint(
-              painter: _RingPainter(
-                ratio: v,
-                done: done,
-                locked: locked,
-                track: scheme.surfaceContainerHighest,
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$target',
-                      style: TextStyle(
-                        fontSize: size * 0.3,
-                        height: 1.05,
-                        fontWeight: FontWeight.w700,
-                        color: done ? onJade : scheme.onSurface,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Padding(
+            padding: EdgeInsets.all(size * 0.1),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: ratio),
+              duration: dur,
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => CustomPaint(
+                painter: _RingPainter(
+                  ratio: v,
+                  done: done,
+                  locked: locked,
+                  track: scheme.surfaceContainerHighest,
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$target',
+                        style: TextStyle(
+                          fontSize: size * 0.3,
+                          height: 1.05,
+                          fontWeight: FontWeight.w700,
+                          color: done ? onJade : scheme.onSurface,
+                        ),
                       ),
-                    ),
-                    // Somme réelle, qui défile d'une valeur à l'autre.
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(end: current.toDouble()),
-                      duration: dur,
-                      curve: Curves.easeOutCubic,
-                      builder: (context, value, _) => locked
-                          ? Icon(
-                              Icons.lock_rounded,
-                              size: size * 0.2,
-                              color: onJade,
-                            )
-                          : Text(
-                              '${value.round()}',
-                              style: TextStyle(
-                                fontSize: size * 0.2,
-                                height: 1.05,
-                                color: sumColor,
+                      // Somme réelle, qui défile d'une valeur à l'autre.
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(end: current.toDouble()),
+                        duration: dur,
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, _) => locked
+                            ? Icon(
+                                Icons.lock_rounded,
+                                size: size * 0.2,
+                                color: onJade,
+                              )
+                            : Text(
+                                '${value.round()}',
+                                style: TextStyle(
+                                  fontSize: size * 0.2,
+                                  height: 1.05,
+                                  color: sumColor,
+                                ),
                               ),
-                            ),
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

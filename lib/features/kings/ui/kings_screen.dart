@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
 import '../../../core/widgets/zen_ui.dart';
@@ -158,6 +160,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
         final side = box.biggest.shortestSide;
         final cs = side / c.size;
         return GestureDetector(
+          // Chaque case a sa propre action (semanticsBuilder du peintre).
+          excludeFromSemantics: true,
           // Le glisser part de la case touchée, pas d'après le seuil.
           dragStartBehavior: DragStartBehavior.down,
           onTapUp: (d) {
@@ -199,6 +203,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
                 _fx,
                 Theme.of(context).colorScheme,
                 patterns: widget.patterns,
+                onTap: _onTap,
               ),
             ),
           ),
@@ -209,13 +214,26 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
 }
 
 class _KingsPainter extends CustomPainter {
-  _KingsPainter(this.c, this.fx, this.scheme, {required this.patterns})
-    : super(repaint: Listenable.merge([c, fx]));
+  _KingsPainter(
+    this.c,
+    this.fx,
+    this.scheme, {
+    required this.patterns,
+    required this.onTap,
+  }) : _spoken = [...c.marks, c.errorCell, c.hint],
+       super(repaint: Listenable.merge([c, fx]));
 
   final KingsController c;
   final KingsEffects fx;
   final ColorScheme scheme;
   final bool patterns;
+
+  /// Appui sur une case, le même que celui du doigt.
+  final ValueChanged<int> onTap;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<Object?> _spoken;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -551,6 +569,43 @@ class _KingsPainter extends CustomPainter {
     canvas.drawPath(p, fill);
     canvas.drawRRect(base, fill);
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / n;
+    final hinted = c.hint?.cells ?? const <int>[];
+    return [
+      for (var i = 0; i < n * n; i++)
+        boardNode(
+          Rect.fromLTWH(i % n * cs, i ~/ n * cs, cs, cs),
+          cellLabel(i, n, [
+            ZenColors.regionNames[c.puzzle.regions[i] %
+                ZenColors.regionNames.length],
+            _stateLabel(i),
+            if (c.errorCell == i) 'roi refusé',
+            if (hinted.contains(i)) 'indice',
+          ]),
+          // Un roi posé et une case exclue ne se modifient pas.
+          onTap: _locked(i) ? null : () => onTap(i),
+          onLongPress: _locked(i) ? null : () => c.longPress(i),
+          longPressHint: _locked(i) ? null : 'poser un roi',
+        ),
+    ];
+  };
+
+  bool _locked(int i) => c.marks[i] == KingMark.king || c.isAutoDot(i);
+
+  String _stateLabel(int i) => switch (c.marks[i]) {
+    KingMark.king => 'roi',
+    _ when c.isAutoDot(i) => 'exclue',
+    KingMark.dot => 'repère',
+    KingMark.none => 'vide',
+  };
+
+  @override
+  bool shouldRebuildSemantics(_KingsPainter old) =>
+      old.c != c || !listEquals(old._spoken, _spoken);
 
   @override
   bool shouldRepaint(_KingsPainter old) =>

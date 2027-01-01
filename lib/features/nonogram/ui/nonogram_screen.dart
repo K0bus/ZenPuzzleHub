@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/feedback/feedback_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/number_labels.dart';
@@ -215,16 +217,21 @@ class _NonogramGameState extends State<_NonogramGame>
                 if (e.pointer == _pointer) _up(cancelled: true);
               },
               child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _BoardPainter(
-                    repaint: Listenable.merge([_c, _clock, _repaint]),
-                    geo: geo,
-                    c: _c,
-                    clock: _clock,
-                    fx: _fx,
-                    focus: () => _focus,
-                    scheme: scheme,
-                    labels: _labels,
+                // Un nouveau peintre à chaque coup, pour que les libellés
+                // d'accessibilité suivent l'état.
+                child: ListenableBuilder(
+                  listenable: _c,
+                  builder: (context, _) => CustomPaint(
+                    painter: _BoardPainter(
+                      repaint: Listenable.merge([_c, _clock, _repaint]),
+                      geo: geo,
+                      c: _c,
+                      clock: _clock,
+                      fx: _fx,
+                      focus: () => _focus,
+                      scheme: scheme,
+                      labels: _labels,
+                    ),
                   ),
                 ),
               ),
@@ -269,7 +276,8 @@ class _BoardPainter extends CustomPainter {
     required this.focus,
     required this.scheme,
     required this.labels,
-  }) : super(repaint: repaint);
+  }) : _spoken = [...c.marks, c.crossMode, c.hint],
+       super(repaint: repaint);
 
   final NonogramGeo geo;
   final NonogramController c;
@@ -278,6 +286,10 @@ class _BoardPainter extends CustomPainter {
   final int? Function() focus;
   final ColorScheme scheme;
   final NumberLabels labels;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<Object?> _spoken;
 
   void _text(
     Canvas canvas,
@@ -423,6 +435,51 @@ class _BoardPainter extends CustomPainter {
       }
     }
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final n = c.size;
+    final cs = size.width / geo.units;
+    final ox = geo.gw * cs, oy = geo.gh * cs;
+    final hinted = c.hint?.cells ?? const <int>[];
+    String clues(int line) =>
+        '${c.targetClues(line).join(' ')}${c.lineDone(line) ? ', complète' : ''}';
+    return [
+      for (var k = 0; k < n; k++)
+        boardNode(
+          Rect.fromLTWH(ox + k * cs, 0, cs, oy),
+          'colonne ${k + 1} : ${clues(n + k)}',
+        ),
+      for (var r = 0; r < n; r++) ...[
+        boardNode(
+          Rect.fromLTWH(0, oy + r * cs, ox, cs),
+          'ligne ${r + 1} : ${clues(r)}',
+        ),
+        for (var i = r * n; i < (r + 1) * n; i++)
+          boardNode(
+            Rect.fromLTWH(ox + i % n * cs, oy + r * cs, cs, cs),
+            cellLabel(i, n, [
+              switch (c.marks[i]) {
+                NonoMark.none => 'vide',
+                NonoMark.filled => 'pleine',
+                NonoMark.crossed => 'croix',
+              },
+              if (hinted.contains(i)) 'indice',
+            ]),
+            onTap: () => c.tap(i),
+            // Comme au doigt : l'appui long pose l'autre marque.
+            onLongPress: () => c
+              ..beginStroke(c.crossMode ? NonoMark.filled : NonoMark.crossed, i)
+              ..endStroke(),
+            longPressHint: c.crossMode ? 'remplir' : 'mettre une croix',
+          ),
+      ],
+    ];
+  };
+
+  @override
+  bool shouldRebuildSemantics(_BoardPainter old) =>
+      old.c != c || !listEquals(old._spoken, _spoken);
 
   @override
   bool shouldRepaint(_BoardPainter old) =>
