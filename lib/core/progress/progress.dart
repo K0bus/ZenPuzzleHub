@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../engine/difficulty.dart';
 import '../engine/game_session.dart';
+import '../engine/saved_games.dart';
 import '../seed/daily_seed.dart';
 import '../storage/prefs_store.dart';
 import 'challenges.dart';
@@ -86,6 +88,8 @@ class Progress {
     this.weekKey,
     this.weekEarned = 0,
     this.weekWins = const {},
+    this.dayTally = const {},
+    this.weekTally = const {},
     this.dailyDone = const {},
     this.claimed = const {},
   });
@@ -110,15 +114,17 @@ class Progress {
       dayEarned: json['dayEarned'] as int? ?? 0,
       weekKey: json['weekKey'] as String?,
       weekEarned: json['weekEarned'] as int? ?? 0,
-      weekWins: {
-        ...?(json['weekWins'] as Map<String, dynamic>?)?.map(
-          (k, v) => MapEntry(k, v as int),
-        ),
-      },
+      weekWins: _counts(json['weekWins']),
+      dayTally: _counts(json['dayTally']),
+      weekTally: _counts(json['weekTally']),
       dailyDone: {...?(json['daily'] as List?)?.cast<String>()},
       claimed: {...?(json['claimed'] as List?)?.cast<String>()},
     );
   }
+
+  static Map<String, int> _counts(Object? json) => {
+    ...?(json as Map<String, dynamic>?)?.map((k, v) => MapEntry(k, v as int)),
+  };
 
   final Map<GameKind, GameStats> games;
 
@@ -142,6 +148,11 @@ class Progress {
   /// Grilles terminées cette semaine, par jeu.
   final Map<String, int> weekWins;
 
+  /// Compteurs du jour [dayKey] et de la semaine [weekKey], pour les défis
+  /// variés (voir [Tally]).
+  final Map<String, int> dayTally;
+  final Map<String, int> weekTally;
+
   /// Défis du jour terminés, sous la forme « aaaa-mm-jj|jeu ».
   final Set<String> dailyDone;
 
@@ -155,6 +166,18 @@ class Progress {
   bool isDailyDone(GameKind kind, DateTime date) =>
       dailyDone.contains('${dateKey(date)}|${kind.name}');
 
+  /// Prochain défi du [date] à faire, dans l'ordre du hub en repartant de
+  /// [after] ; `null` quand ils sont tous terminés.
+  GameKind? nextDaily(GameKind after, DateTime date) {
+    const all = GameKind.ordered;
+    final from = all.indexOf(after);
+    for (var i = 1; i <= all.length; i++) {
+      final kind = all[(from + i) % all.length];
+      if (!isDailyDone(kind, date)) return kind;
+    }
+    return null;
+  }
+
   int earnedOn(DateTime date) => dayKey == dateKey(date) ? dayEarned : 0;
 
   int earnedInWeekOf(DateTime date) =>
@@ -163,6 +186,12 @@ class Progress {
   int winsInWeekOf(GameKind kind, DateTime date) =>
       weekKey == dateKey(weekStart(date)) ? weekWins[kind.name] ?? 0 : 0;
 
+  int dayCount(String key, DateTime date) =>
+      dayKey == dateKey(date) ? dayTally[key] ?? 0 : 0;
+
+  int weekCount(String key, DateTime date) =>
+      weekKey == dateKey(weekStart(date)) ? weekTally[key] ?? 0 : 0;
+
   int get freeHintsLeft => hintDate == dateKey(today())
       ? (freeHintsPerDay - hintsUsed).clamp(0, freeHintsPerDay)
       : freeHintsPerDay;
@@ -170,8 +199,7 @@ class Progress {
   /// Série encore valable aujourd'hui (grille terminée hier ou aujourd'hui).
   int get currentStreak {
     final t = today();
-    return lastPlayDate == dateKey(t) ||
-            lastPlayDate == dateKey(t.subtract(const Duration(days: 1)))
+    return lastPlayDate == dateKey(t) || lastPlayDate == dateKey(dayBefore(t))
         ? streak
         : 0;
   }
@@ -189,6 +217,8 @@ class Progress {
     String? weekKey,
     int? weekEarned,
     Map<String, int>? weekWins,
+    Map<String, int>? dayTally,
+    Map<String, int>? weekTally,
     Set<String>? dailyDone,
     Set<String>? claimed,
   }) => Progress(
@@ -204,6 +234,8 @@ class Progress {
     weekKey: weekKey ?? this.weekKey,
     weekEarned: weekEarned ?? this.weekEarned,
     weekWins: weekWins ?? this.weekWins,
+    dayTally: dayTally ?? this.dayTally,
+    weekTally: weekTally ?? this.weekTally,
     dailyDone: dailyDone ?? this.dailyDone,
     claimed: claimed ?? this.claimed,
   );
@@ -221,9 +253,51 @@ class Progress {
     if (weekKey != null) 'weekKey': weekKey,
     'weekEarned': weekEarned,
     'weekWins': weekWins,
+    'dayTally': dayTally,
+    'weekTally': weekTally,
     'daily': dailyDone.toList(),
     'claimed': claimed.toList(),
   };
+}
+
+/// Clés des compteurs de [Progress.dayTally] et [Progress.weekTally].
+abstract final class Tally {
+  static const grids = 'grids';
+  static const perfect = 'perfect';
+  static const noHint = 'noHint';
+  static const hard = 'hard';
+
+  /// Jours joués (semaine seulement).
+  static const days = 'days';
+
+  /// Jeux différents.
+  static const games = 'games';
+
+  /// Grilles d'un jeu donné.
+  static String game(GameKind kind) => 'game.${kind.name}';
+
+  /// [old] après une grille de plus.
+  static Map<String, int> add(
+    Map<String, int> old,
+    GameSession session, {
+    required bool perfect,
+    required bool hinted,
+    required bool newDay,
+  }) {
+    final next = {...old};
+    void bump(String key) => next[key] = (next[key] ?? 0) + 1;
+    bump(grids);
+    if (perfect) bump(Tally.perfect);
+    if (!hinted) bump(noHint);
+    if (session.difficulty.index >= Difficulty.hard.index) bump(hard);
+    // Sans compteur (mise à jour de l'application en cours de journée),
+    // aujourd'hui n'a pas encore été compté.
+    if (newDay || !next.containsKey(days)) bump(days);
+    final key = game(session.kind);
+    if (!next.containsKey(key)) bump(games);
+    bump(key);
+    return next;
+  }
 }
 
 /// Ce que rapporte une grille terminée.
@@ -233,6 +307,7 @@ class WinReward {
     this.xp = 0,
     this.bonus = 0,
     this.badges = const [],
+    this.record = false,
   });
 
   /// Galets de la grille (difficulté + sans faute).
@@ -244,6 +319,9 @@ class WinReward {
 
   /// Succès obtenus grâce à cette grille.
   final List<String> badges;
+
+  /// Meilleur temps battu dans ce mode et cette difficulté.
+  final bool record;
 }
 
 class ProgressController extends Notifier<Progress> {
@@ -262,6 +340,7 @@ class ProgressController extends Notifier<Progress> {
     state = const Progress();
     ref.read(prefsStoreProvider).remove(_key);
     ref.read(statsProvider.notifier).reset();
+    ref.read(savedGamesProvider.notifier).clear();
   }
 
   void _save(Progress next) {
@@ -274,6 +353,7 @@ class ProgressController extends Notifier<Progress> {
     GameSession session,
     Duration time, {
     required bool perfect,
+    int hints = 0,
   }) {
     // Les stats doivent être chargées (et migrées) avant la première
     // écriture de la progression, qui est leur source de migration.
@@ -288,15 +368,24 @@ class ProgressController extends Notifier<Progress> {
     final earned = session.difficulty.reward + (perfect ? perfectBonus : 0);
     final xp = session.difficulty.xp;
 
-    final yesterday = dateKey(now.subtract(const Duration(days: 1)));
+    final yesterday = dateKey(dayBefore(now));
     final streak = p.lastPlayDate == day
         ? p.streak
         : p.lastPlayDate == yesterday
         ? p.streak + 1
         : 1;
     final sameWeek = p.weekKey == week;
+    final sameDay = p.dayKey == day;
     final weekWins = sameWeek ? {...p.weekWins} : <String, int>{};
     weekWins[kind.name] = (weekWins[kind.name] ?? 0) + 1;
+
+    Map<String, int> tally(Map<String, int> old) => Tally.add(
+      old,
+      session,
+      perfect: perfect,
+      hinted: hints > 0,
+      newDay: !sameDay,
+    );
 
     var next = p.copyWith(
       games: {
@@ -313,21 +402,31 @@ class ProgressController extends Notifier<Progress> {
       streak: streak,
       lastPlayDate: day,
       dayKey: day,
-      dayEarned: (p.dayKey == day ? p.dayEarned : 0) + earned,
+      dayEarned: (sameDay ? p.dayEarned : 0) + earned,
       weekKey: week,
       weekEarned: (sameWeek ? p.weekEarned : 0) + earned,
       weekWins: weekWins,
+      dayTally: tally(sameDay ? p.dayTally : const {}),
+      weekTally: tally(sameWeek ? p.weekTally : const {}),
+      // Le défi compte pour sa date : on peut rattraper un jour passé, ou
+      // finir après minuit une grille commencée la veille.
       dailyDone:
           session.type == SessionType.daily &&
               session.date != null &&
-              dateKey(session.date!) == day
-          ? {...p.dailyDone, '$day|${kind.name}'}
+              !session.date!.isAfter(now)
+          ? {...p.dailyDone, '${dateKey(session.date!)}|${kind.name}'}
           : null,
     );
 
     // Défis terminés : leur récompense est versée une seule fois.
     var bonus = 0;
-    final claimed = {...next.claimed};
+    // Une récompense ne peut plus être versée deux fois une fois sa période
+    // passée : inutile de garder les anciennes (« d:aaaa-mm-jj:… »).
+    final oldest = dateKey(DateTime(now.year, now.month, now.day - 14));
+    final claimed = {
+      for (final id in next.claimed)
+        if (id.length > 12 && id.substring(2, 12).compareTo(oldest) >= 0) id,
+    };
     for (final period in ChallengePeriod.values) {
       for (final c in challengesFor(next, period, now)) {
         if (c.done && claimed.add(c.id)) bonus += c.reward;
@@ -335,14 +434,19 @@ class ProgressController extends Notifier<Progress> {
     }
     next = next.copyWith(pebbles: next.pebbles + bonus, claimed: claimed);
     _save(next);
-    final badges = statsController.recordWin(
-      kind: kind,
-      difficulty: session.difficulty,
+    final (:badges, :record) = statsController.recordWin(
+      session: session,
       time: time,
       perfect: perfect,
       progress: next,
     );
-    return WinReward(pebbles: earned, xp: xp, bonus: bonus, badges: badges);
+    return WinReward(
+      pebbles: earned,
+      xp: xp,
+      bonus: bonus,
+      badges: badges,
+      record: record,
+    );
   }
 
   /// Remplace la progression (import d'une sauvegarde).

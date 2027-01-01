@@ -31,6 +31,7 @@ class GameOverlay extends StatefulWidget {
     required this.onNext,
     required this.onRetry,
     required this.onHome,
+    this.onNextDaily,
     this.pillKey,
     this.onLand,
   });
@@ -41,6 +42,9 @@ class GameOverlay extends StatefulWidget {
   final VoidCallback onNext;
   final VoidCallback onRetry;
   final VoidCallback onHome;
+
+  /// Passe au défi du jour suivant ; `null` s'il n'en reste pas.
+  final VoidCallback? onNextDaily;
   final GlobalKey? pillKey;
   final ValueChanged<int>? onLand;
 
@@ -202,7 +206,10 @@ class _GameOverlayState extends State<GameOverlay>
                                 formatDuration(controller.elapsed),
                                 style: theme.textTheme.titleLarge,
                               ),
-                              label: 'Temps',
+                              label: reward.record
+                                  ? 'Meilleur temps !'
+                                  : 'Temps',
+                              highlight: reward.record,
                             ),
                           ),
                           Reveal(
@@ -236,6 +243,12 @@ class _GameOverlayState extends State<GameOverlay>
                         label: 'Nouvelle grille',
                         icon: Icons.play_arrow_rounded,
                         onTap: widget.onNext,
+                      ),
+                    if (won && widget.onNextDaily != null)
+                      PrimaryButton(
+                        label: 'Défi suivant',
+                        icon: Icons.arrow_forward_rounded,
+                        onTap: widget.onNextDaily,
                       ),
                     if (!won)
                       PrimaryButton(
@@ -316,17 +329,31 @@ class _Flight {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
+  const _Stat({
+    required this.value,
+    required this.label,
+    this.highlight = false,
+  });
 
   final Widget value;
   final String label;
+  final bool highlight;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      value,
-      const SizedBox(height: 4),
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        value,
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: highlight ? theme.colorScheme.secondary : null,
+            fontWeight: highlight ? FontWeight.w600 : null,
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -12,6 +12,7 @@ import '../../core/widgets/zen_ui.dart';
 import 'backup_card.dart';
 import 'badges_view.dart';
 import 'daily_calendar.dart';
+import 'week_card.dart';
 
 /// Statistiques, calendrier du défi du jour et succès.
 class StatsScreen extends ConsumerStatefulWidget {
@@ -128,6 +129,8 @@ class _GamesTabState extends ConsumerState<_GamesTab> {
             style: muted,
           ),
         ),
+        const WeekCard(),
+        const SizedBox(height: 20),
         for (final kind in GameKind.ordered)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -254,25 +257,77 @@ class _GameRow extends StatelessWidget {
                   ],
                 ),
               ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(child: Text('Sans faute', style: muted)),
-                Text('${record.perfect}', style: theme.textTheme.titleSmall),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(child: Text('Temps passé', style: muted)),
-                Text(
-                  frenchDuration(record.seconds),
-                  style: theme.textTheme.titleSmall,
+            if (record.modeBest.isNotEmpty &&
+                (kind.hasVariants || kind.twists.isNotEmpty)) ...[
+              const Divider(height: 24),
+              _ModeTimes(kind: kind, best: record.modeBest),
+            ],
+            const Divider(height: 24),
+            for (final (label, value) in [
+              ('Sans faute', '${record.perfect}'),
+              if (record.average != null)
+                ('Durée moyenne', clockTime(record.average!)),
+              ('Temps passé', frenchDuration(record.seconds)),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(label, style: muted)),
+                    Text(value, style: theme.textTheme.titleSmall),
+                  ],
                 ),
-              ],
-            ),
+              ),
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Meilleurs temps par mode : « Mini · Calme  1:12 ».
+class _ModeTimes extends StatelessWidget {
+  const _ModeTimes({required this.kind, required this.best});
+
+  final GameKind kind;
+  final Map<String, int> best;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final twists = kind.twists.isEmpty
+        ? const ['none']
+        : [for (final t in kind.twists) t.id];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Par mode', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 4),
+        for (final v in kind.variants)
+          for (final t in twists)
+            for (final d in Difficulty.values)
+              if (best[GameRecord.modeKey(v.id, t, d.name)] case final time?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          [
+                            if (kind.hasVariants) v.label,
+                            if (t != 'none') kind.twist(t).label,
+                            d.label,
+                          ].join(' · '),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Text(clockTime(time), style: theme.textTheme.titleSmall),
+                    ],
+                  ),
+                ),
+      ],
     );
   }
 }

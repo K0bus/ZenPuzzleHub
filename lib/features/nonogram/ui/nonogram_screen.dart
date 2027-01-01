@@ -38,15 +38,18 @@ class _NonogramGame extends StatefulWidget {
 
 class _NonogramGameState extends State<_NonogramGame>
     with SingleTickerProviderStateMixin {
-  late final NonogramController _c = NonogramController(widget.puzzle);
+  late final NonogramController _c = NonogramController(widget.puzzle)
+    ..resume(widget.session.saved);
   late final EffectsClock _clock = EffectsClock(this);
   late final NonogramEffects _fx;
   final _repaint = ValueNotifier<int>(0);
+  final _labels = _Labels();
 
   /// Dernière case touchée (met en valeur sa ligne et sa colonne).
   int? _focus;
 
-  // Suivi du geste en cours.
+  // Suivi du geste en cours : un seul doigt à la fois.
+  int? _pointer;
   int? _down;
   bool _pending = false;
   bool _stroking = false;
@@ -79,6 +82,7 @@ class _NonogramGameState extends State<_NonogramGame>
     _clock.dispose();
     _c.dispose();
     _repaint.dispose();
+    _labels.dispose();
     super.dispose();
   }
 
@@ -134,9 +138,12 @@ class _NonogramGameState extends State<_NonogramGame>
     }
   }
 
-  void _up() {
+  /// Fin du geste ; s'il est annulé par le système, l'appui en attente ne
+  /// marque rien.
+  void _up({bool cancelled = false}) {
+    _pointer = null;
     _holdTimer?.cancel();
-    if (_pending && _down != null) {
+    if (_pending && _down != null && !cancelled) {
       _c.beginStroke(_c.tapMark, _down!);
     }
     _c.endStroke();
@@ -191,12 +198,21 @@ class _NonogramGameState extends State<_NonogramGame>
             child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: (e) {
+                if (_pointer != null) return;
                 final cell = cellAt(e.localPosition);
-                if (cell != null) _down0(cell);
+                if (cell == null) return;
+                _pointer = e.pointer;
+                _down0(cell);
               },
-              onPointerMove: (e) => _move(cellAt(e.localPosition)),
-              onPointerUp: (_) => _up(),
-              onPointerCancel: (_) => _up(),
+              onPointerMove: (e) {
+                if (e.pointer == _pointer) _move(cellAt(e.localPosition));
+              },
+              onPointerUp: (e) {
+                if (e.pointer == _pointer) _up();
+              },
+              onPointerCancel: (e) {
+                if (e.pointer == _pointer) _up(cancelled: true);
+              },
               child: RepaintBoundary(
                 child: CustomPaint(
                   painter: _BoardPainter(
@@ -207,6 +223,7 @@ class _NonogramGameState extends State<_NonogramGame>
                     fx: _fx,
                     focus: () => _focus,
                     scheme: scheme,
+                    labels: _labels,
                   ),
                 ),
               ),
@@ -241,6 +258,38 @@ class NonogramGeo {
   double get unitsH => gh + puzzle.size;
 }
 
+/// Cache des `TextPainter` des nombres : un par (texte, taille, couleur), donc
+/// renouvelé de lui-même quand le thème ou la taille change.
+class _Labels {
+  final Map<(String, double, int), TextPainter> _cache = {};
+
+  TextPainter get(String s, double size, Color color) {
+    final key = (s, size, color.toARGB32());
+    final hit = _cache[key];
+    if (hit != null) return hit;
+    if (_cache.length > 200) dispose();
+    return _cache[key] = TextPainter(
+      text: TextSpan(
+        text: s,
+        style: TextStyle(
+          color: color,
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
+
+  void dispose() {
+    for (final tp in _cache.values) {
+      tp.dispose();
+    }
+    _cache.clear();
+  }
+}
+
 class _BoardPainter extends CustomPainter {
   _BoardPainter({
     required Listenable repaint,
@@ -250,6 +299,7 @@ class _BoardPainter extends CustomPainter {
     required this.fx,
     required this.focus,
     required this.scheme,
+    required this.labels,
   }) : super(repaint: repaint);
 
   final NonogramGeo geo;
@@ -258,6 +308,7 @@ class _BoardPainter extends CustomPainter {
   final NonogramEffects fx;
   final int? Function() focus;
   final ColorScheme scheme;
+  final _Labels labels;
 
   void _text(
     Canvas canvas,
@@ -267,18 +318,7 @@ class _BoardPainter extends CustomPainter {
     Color col, {
     bool alignRight = true,
   }) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: t,
-        style: TextStyle(
-          color: col,
-          fontSize: fs,
-          fontWeight: FontWeight.w700,
-          height: 1,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = labels.get(t, fs, col);
     tp.paint(
       canvas,
       Offset(

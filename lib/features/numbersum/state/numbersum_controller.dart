@@ -24,6 +24,53 @@ class NumberSumController extends GameController {
 
   int get size => puzzle.size;
 
+  @override
+  int get fingerprint => gridHash([
+    size,
+    ...puzzle.values,
+    for (final k in puzzle.keep) k ? 1 : 0,
+  ]);
+
+  @override
+  Map<String, dynamic> saveState() => {
+    'marks': [for (final m in marks) m.index],
+    'locked': lockedLines.toList()..sort(),
+    'erase': eraseMode,
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final savedMarks = [
+      for (final m in List<int>.from(json['marks'] as List)) CellMark.values[m],
+    ];
+    final locked = List<int>.from(json['locked'] as List);
+    final erase = json['erase'] as bool;
+    if (savedMarks.length != marks.length ||
+        locked.any((l) => l < 0 || l >= 2 * size)) {
+      throw const FormatException('sommes : taille');
+    }
+    // Seules les marques justes sont posées ; une ligne verrouillée n'a plus
+    // rien à retirer.
+    var left = false;
+    for (var i = 0; i < savedMarks.length; i++) {
+      final wrong = puzzle.keep[i] ? CellMark.removed : CellMark.kept;
+      if (savedMarks[i] == wrong) {
+        throw const FormatException('sommes : marque');
+      }
+      if (puzzle.keep[i] || savedMarks[i] == CellMark.removed) continue;
+      left = true;
+      if (locked.contains(i ~/ size) || locked.contains(size + i % size)) {
+        throw const FormatException('sommes : verrou');
+      }
+    }
+    if (!left) throw const FormatException('sommes : partie finie');
+    marks.setAll(0, savedMarks);
+    lockedLines
+      ..clear()
+      ..addAll(locked);
+    eraseMode = erase;
+  }
+
   void toggleMode() {
     eraseMode = !eraseMode;
     notifyListeners();
@@ -97,11 +144,20 @@ class NumberSumController extends GameController {
     final wanted = remove ? CellMark.removed : CellMark.kept;
     if (current == wanted) {
       // Un nouvel appui sur une case gardée retire la marque.
-      if (current == CellMark.kept) marks[cell] = CellMark.none;
+      if (current == CellMark.kept) {
+        marks[cell] = CellMark.none;
+        Haptics.tap();
+      }
       notifyListeners();
       return;
     }
     if (current == CellMark.removed) return;
+    if (current == CellMark.kept) {
+      // Une case gardée est forcément juste : la toucher par mégarde ne coûte
+      // rien (un appui long retire la marque).
+      Haptics.tick();
+      return;
+    }
     final mustKeep = puzzle.keep[cell];
     if (remove == mustKeep) {
       errorCell = cell;
@@ -111,23 +167,24 @@ class NumberSumController extends GameController {
         errorCell = null;
         notifyListeners();
       });
-      Haptics.error();
       loseLife(
         remove
             ? 'Cette case est indispensable : sans elle, impossible '
                   "d'atteindre la somme."
             : 'Cette case est de trop : elle ne peut pas être gardée.',
       );
+      // La fin de partie a sa propre vibration (GameScaffold).
+      if (!isOver) Haptics.error();
       notifyListeners();
       return;
     }
-    Haptics.tap();
     _errorTimer?.cancel();
     errorCell = null;
     message = null;
     hint = null;
     marks[cell] = wanted;
     _checkWin();
+    if (!isOver) Haptics.tap();
     notifyListeners();
   }
 

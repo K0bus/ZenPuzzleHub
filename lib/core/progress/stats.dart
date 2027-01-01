@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../engine/difficulty.dart';
+import '../engine/game_session.dart';
 import '../seed/daily_seed.dart';
 import '../storage/prefs_store.dart';
 import 'badges.dart';
@@ -16,6 +16,7 @@ class GameRecord {
     this.perfect = 0,
     this.seconds = 0,
     this.best = const {},
+    this.modeBest = const {},
   });
 
   factory GameRecord.fromJson(Map<String, dynamic> json) => GameRecord(
@@ -23,12 +24,13 @@ class GameRecord {
     wins: json['wins'] as int? ?? 0,
     perfect: json['perfect'] as int? ?? 0,
     seconds: json['seconds'] as int? ?? 0,
-    best: {
-      ...?(json['best'] as Map<String, dynamic>?)?.map(
-        (k, v) => MapEntry(k, v as int),
-      ),
-    },
+    best: _times(json['best']),
+    modeBest: _times(json['modeBest']),
   );
+
+  static Map<String, int> _times(Object? json) => {
+    ...?(json as Map<String, dynamic>?)?.map((k, v) => MapEntry(k, v as int)),
+  };
 
   /// Parties terminées (gagnées ou perdues).
   final int played;
@@ -41,18 +43,30 @@ class GameRecord {
   /// Meilleur temps (en secondes) par difficulté ([Difficulty.name]).
   final Map<String, int> best;
 
+  /// Meilleur temps par mode et difficulté (voir [modeKey]) : un Mini 6×6 et
+  /// une grille 9×9 ne se comparent pas.
+  final Map<String, int> modeBest;
+
+  static String modeKey(String variant, String twist, String difficulty) =>
+      twist == 'none' ? '$variant|$difficulty' : '$variant+$twist|$difficulty';
+
+  /// Durée moyenne d'une partie terminée, en secondes.
+  int? get average => played == 0 ? null : (seconds / played).round();
+
   GameRecord copyWith({
     int? played,
     int? wins,
     int? perfect,
     int? seconds,
     Map<String, int>? best,
+    Map<String, int>? modeBest,
   }) => GameRecord(
     played: played ?? this.played,
     wins: wins ?? this.wins,
     perfect: perfect ?? this.perfect,
     seconds: seconds ?? this.seconds,
     best: best ?? this.best,
+    modeBest: modeBest ?? this.modeBest,
   );
 
   Map<String, dynamic> toJson() => {
@@ -61,6 +75,7 @@ class GameRecord {
     'perfect': perfect,
     'seconds': seconds,
     'best': best,
+    'modeBest': modeBest,
   };
 }
 
@@ -72,6 +87,7 @@ class Stats {
     this.activeDays = const {},
     this.unlocked = const {},
     this.fullDays = const {},
+    this.dayWins = const {},
   });
 
   /// Version du format stocké ; à incrémenter avec une migration.
@@ -94,6 +110,11 @@ class Stats {
         ),
       },
       fullDays: {...?(json['fullDays'] as List?)?.cast<int>()},
+      dayWins: {
+        ...?(json['dayWins'] as Map<String, dynamic>?)?.map(
+          (k, v) => MapEntry(int.tryParse(k) ?? 0, v as int),
+        ),
+      },
     );
   }
 
@@ -148,6 +169,16 @@ class Stats {
   /// Jours où tous les défis du jour ont été terminés.
   final Set<int> fullDays;
 
+  /// Grilles gagnées par jour (voir [dayNumber]).
+  final Map<int, int> dayWins;
+
+  /// Grilles gagnées ce jour-là. Les jours d'avant l'arrivée de ce compteur
+  /// sont seulement connus comme joués : ils comptent pour une grille.
+  int winsOn(DateTime date) {
+    final day = dayNumber(date);
+    return dayWins[day] ?? (activeDays.contains(day) ? 1 : 0);
+  }
+
   GameRecord game(GameKind kind) => games[kind] ?? const GameRecord();
 
   int get totalWins => games.values.fold(0, (a, g) => a + g.wins);
@@ -182,11 +213,13 @@ class Stats {
     Set<int>? activeDays,
     Map<String, String>? unlocked,
     Set<int>? fullDays,
+    Map<int, int>? dayWins,
   }) => Stats(
     games: games ?? this.games,
     activeDays: activeDays ?? this.activeDays,
     unlocked: unlocked ?? this.unlocked,
     fullDays: fullDays ?? this.fullDays,
+    dayWins: dayWins ?? this.dayWins,
   );
 
   Map<String, dynamic> toJson() => {
@@ -195,6 +228,7 @@ class Stats {
     'days': activeDays.toList()..sort(),
     'badges': unlocked,
     'fullDays': fullDays.toList()..sort(),
+    'dayWins': {for (final e in dayWins.entries) '${e.key}': e.value},
   };
 }
 
@@ -247,18 +281,27 @@ class StatsController extends Notifier<Stats> {
   }
 
   /// Enregistre une victoire ; [progress] est l'état après la victoire.
-  /// Renvoie les identifiants des succès tout juste obtenus.
-  List<String> recordWin({
-    required GameKind kind,
-    required Difficulty difficulty,
+  /// Renvoie les succès tout juste obtenus, et si un meilleur temps est battu.
+  ({List<String> badges, bool record}) recordWin({
+    required GameSession session,
     required Duration time,
     required bool perfect,
     required Progress progress,
   }) {
     final now = today();
+    final kind = session.kind;
+    final difficulty = session.difficulty;
     final g = state.game(kind);
     final seconds = time.inSeconds;
     final old = g.best[difficulty.name];
+    final mode = GameRecord.modeKey(
+      session.variant,
+      session.twist,
+      difficulty.name,
+    );
+    final oldMode = g.modeBest[mode];
+    // La première grille d'un mode pose un temps, elle n'en bat pas un.
+    final record = oldMode != null && seconds < oldMode;
     final dailyToday = GameKind.ordered
         .where((k) => progress.isDailyDone(k, now))
         .length;
@@ -274,9 +317,14 @@ class StatsController extends Notifier<Stats> {
             ...g.best,
             difficulty.name: old == null || seconds < old ? seconds : old,
           },
+          modeBest: {
+            ...g.modeBest,
+            mode: oldMode == null || record ? seconds : oldMode,
+          },
         ),
       },
       activeDays: {...state.activeDays, dayNumber(now)},
+      dayWins: {...state.dayWins, dayNumber(now): state.winsOn(now) + 1},
     );
     if (dailyToday >= GameKind.ordered.length) {
       next = next.copyWith(fullDays: {...next.fullDays, dayNumber(now)});
@@ -284,7 +332,7 @@ class StatsController extends Notifier<Stats> {
     final newly = <String>[];
     next = next.withBadges(dateKey(now), newly: newly);
     _save(next);
-    return newly;
+    return (badges: newly, record: record);
   }
 }
 

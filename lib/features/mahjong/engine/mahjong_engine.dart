@@ -203,20 +203,28 @@ abstract final class MahjongEngine {
   /// Attribue les faces en simulant une partie à l'envers : on retire deux
   /// tuiles libres à la fois et on leur donne la même face. Le plateau
   /// obtenu a donc au moins une solution.
+  ///
+  /// Avec [release], quand moins de deux tuiles sont libres, toutes celles qui
+  /// restent le deviennent (voir `MahjongController.released`) : le résultat
+  /// n'est alors jamais `null`.
   static List<int>? assignSolvable(
     List<TileSlot> slots,
     List<int> pairFaces,
-    Prng rng,
-  ) {
+    Prng rng, {
+    bool release = false,
+  }) {
     for (var attempt = 0; attempt < 300; attempt++) {
       final result = List<int>.filled(slots.length, -1);
       final present = List<bool>.filled(slots.length, true);
       var ok = true;
       for (final face in pairFaces) {
-        final free = [
-          for (var i = 0; i < slots.length; i++)
-            if (present[i] && isFree(slots, present, i)) i,
-        ];
+        var free = freeTiles(slots, present);
+        if (release && free.length < 2) {
+          free = [
+            for (var i = 0; i < slots.length; i++)
+              if (present[i]) i,
+          ];
+        }
         if (free.length < 2) {
           ok = false;
           break;
@@ -231,6 +239,12 @@ abstract final class MahjongEngine {
     }
     return null;
   }
+
+  /// Tuiles encore en jeu et libres.
+  static List<int> freeTiles(List<TileSlot> slots, List<bool> present) => [
+    for (var i = 0; i < slots.length; i++)
+      if (present[i] && isFree(slots, present, i)) i,
+  ];
 
   /// Libre : rien au-dessus, et un flanc gauche ou droit dégagé.
   static bool isFree(List<TileSlot> slots, List<bool> present, int i) {

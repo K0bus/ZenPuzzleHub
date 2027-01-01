@@ -42,6 +42,10 @@ class _VariantPainter extends CustomPainter {
         _sudoku(canvas, size);
       case GameKind.arrows:
         _arrows(canvas, size);
+      case GameKind.slide:
+        _slide(canvas, size);
+      case GameKind.binary:
+        _binary(canvas, size);
       default:
         break;
     }
@@ -104,6 +108,113 @@ class _VariantPainter extends CustomPainter {
     );
     view.paint(canvas, dot: const Color(0xFF6A6A73), removed: const {});
     canvas.restore();
+  }
+
+  /// Grille de [n] cases arrondies, centrée : appelle [cell] pour chacune.
+  void _tiles(Size size, int n, void Function(int index, Rect rect) cell) {
+    final side = size.shortestSide * 0.74;
+    final cs = side / n;
+    final origin = size.center(Offset.zero) - Offset(side / 2, side / 2);
+    for (var i = 0; i < n * n; i++) {
+      final at = origin + Offset(i % n * cs, i ~/ n * cs);
+      cell(i, (at & Size.square(cs)).deflate(cs * 0.06));
+    }
+  }
+
+  void _glyph(Canvas canvas, String text, Offset center, double size) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: const Color(0xFFEDEDEF),
+          fontSize: size,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(canvas, center - painter.size.center(Offset.zero));
+    painter.dispose();
+  }
+
+  /// Un Taquin presque rangé, en chiffres ou en dégradé.
+  void _slide(Canvas canvas, Size size) {
+    const order = [1, 2, 3, 4, 0, 5, 7, 8, 6];
+    _tiles(size, 3, (i, rect) {
+      final tile = order[i];
+      if (tile == 0) return;
+      final r = RRect.fromRectAndRadius(rect, Radius.circular(rect.width / 5));
+      if (variant == 'colors') {
+        final x = (tile - 1) % 3 / 2, y = (tile - 1) ~/ 3 / 2;
+        final top = Color.lerp(
+          const Color(0xFFE5B1AE),
+          const Color(0xFFE8D69C),
+          x,
+        );
+        final bottom = Color.lerp(
+          const Color(0xFFA2D1CF),
+          const Color(0xFFC2B5DC),
+          x,
+        );
+        canvas.drawRRect(r, Paint()..color = Color.lerp(top, bottom, y)!);
+      } else {
+        canvas.drawRRect(r, Paint()..color = const Color(0xFF2E2E35));
+        _glyph(canvas, '$tile', rect.center, rect.height * 0.5);
+      }
+    });
+  }
+
+  /// Soleils et lunes, avec les signes « = » et « × » dans la variante.
+  void _binary(Canvas canvas, Size size) {
+    const cells = [1, 0, 2, 0, 0, 2, 0, 1, 2, 0, 1, 0, 0, 1, 0, 2];
+    final centers = <Offset>[];
+    var unit = 0.0;
+    _tiles(size, 4, (i, rect) {
+      centers.add(rect.center);
+      unit = rect.width;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(unit / 5)),
+        Paint()..color = const Color(0xFF25252B),
+      );
+      final radius = unit * 0.28;
+      if (cells[i] == 1) {
+        canvas.drawCircle(
+          rect.center,
+          radius,
+          Paint()..color = ZenColors.amber,
+        );
+      } else if (cells[i] == 2) {
+        canvas.drawPath(
+          Path.combine(
+            PathOperation.difference,
+            Path()
+              ..addOval(Rect.fromCircle(center: rect.center, radius: radius)),
+            Path()..addOval(
+              Rect.fromCircle(
+                center: rect.center + Offset(radius * 0.6, -radius * 0.4),
+                radius: radius * 0.85,
+              ),
+            ),
+          ),
+          Paint()..color = const Color(0xFF9FB4E8),
+        );
+      }
+    });
+    if (variant != 'signs') return;
+    for (final (a, b, sign) in const [
+      (0, 1, '×'),
+      (5, 6, '='),
+      (6, 10, '×'),
+      (8, 12, '='),
+    ]) {
+      final at = Offset.lerp(centers[a], centers[b], 0.5)!;
+      canvas.drawCircle(
+        at,
+        unit * 0.24,
+        Paint()..color = const Color(0xFF141417),
+      );
+      _glyph(canvas, sign, at, unit * 0.42);
+    }
   }
 
   void _sudoku(Canvas canvas, Size size) {

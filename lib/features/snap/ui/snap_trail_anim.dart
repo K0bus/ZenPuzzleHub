@@ -16,6 +16,11 @@ class SnapTrailAnim extends ChangeNotifier {
   /// Durée d'un cycle du flux, en secondes.
   static const double flowPeriod = 2.2;
 
+  /// Après un coup, le flux coule [flowHold] secondes puis s'éteint en
+  /// [flowFade] secondes : le plateau redevient immobile.
+  static const double flowHold = 1.8;
+  static const double flowFade = 0.8;
+
   /// Cases affichées (le tracé peut garder des cases déjà retirées du jeu le
   /// temps de se rétracter).
   List<int> cells = const [];
@@ -30,11 +35,23 @@ class SnapTrailAnim extends ChangeNotifier {
   /// Phase du flux, dans [0, 1).
   double flow = 0;
 
+  /// Intensité du flux et de la pointe qui respire (0 : au repos).
+  double energy = 0;
+
+  /// Secondes de flux restantes avant l'extinction.
+  double _hold = 0;
+
   /// Mode « réduire les animations » : trait toujours à sa longueur cible,
   /// sans flux ni pointe animés.
   bool reduced = false;
 
   bool get settled => (shown - _target).abs() < 0.001;
+
+  /// Vrai tant qu'il reste quelque chose à animer.
+  bool get active => !settled || _hold > 0 || energy > 0;
+
+  /// Laisse le flux s'éteindre sans attendre (victoire).
+  void rest() => _hold = 0;
 
   /// Synchronise avec le trait du jeu. Avec [instant] (ou en mode réduit), le
   /// trait est affiché d'emblée à sa longueur cible.
@@ -44,7 +61,9 @@ class SnapTrailAnim extends ChangeNotifier {
     while (k < m && cells[k] == trail[k]) {
       k++;
     }
-    _target = math.max(0, trail.length - 1);
+    final goal = math.max(0, trail.length - 1);
+    if (goal != _target || k < trail.length) _hold = flowHold;
+    _target = goal;
     final retracting = k == trail.length && trail.length < cells.length;
     if (retracting) {
       // On garde les anciennes cases jusqu'à la fin de la rétraction.
@@ -57,6 +76,7 @@ class SnapTrailAnim extends ChangeNotifier {
     if (instant || reduced) {
       cells = List.of(trail);
       shown = target;
+      _hold = energy = 0;
     }
     notifyListeners();
   }
@@ -72,7 +92,14 @@ class SnapTrailAnim extends ChangeNotifier {
     if (shown <= _target && cells.length > _target + 1) {
       cells = cells.sublist(0, _target + 1);
     }
-    flow = (flow + dt / flowPeriod) % 1;
+    if (_hold > 0) {
+      _hold -= dt;
+      energy = math.min(1, energy + dt / 0.25);
+    } else {
+      energy = math.max(0, energy - dt / flowFade);
+    }
+    // Éteint, le flux repartira du début du trait.
+    flow = energy == 0 ? 0 : (flow + dt / flowPeriod) % 1;
     notifyListeners();
   }
 

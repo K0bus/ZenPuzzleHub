@@ -39,7 +39,8 @@ class _BinaryGame extends StatefulWidget {
 
 class _BinaryGameState extends State<_BinaryGame>
     with SingleTickerProviderStateMixin {
-  late final BinaryController _c = BinaryController(widget.puzzle);
+  late final BinaryController _c = BinaryController(widget.puzzle)
+    ..resume(widget.session.saved);
   late final EffectsClock _clock = EffectsClock(this)
     ..continuous = () => _c.hint != null;
   late final BinaryEffects _fx;
@@ -149,6 +150,15 @@ class _BinaryPainter extends CustomPainter {
   final Paint _fill = Paint();
   final Paint _ray = Paint()..strokeCap = StrokeCap.round;
 
+  /// Croissant pour une case de côté 1 : calculé une fois, mis à l'échelle.
+  static final Path _moon = Path.combine(
+    PathOperation.difference,
+    Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 0.3)),
+    Path()..addOval(
+      Rect.fromCircle(center: const Offset(0.13, -0.08), radius: 0.26),
+    ),
+  );
+
   @override
   void paint(Canvas canvas, Size size) {
     final clock = fx.clock;
@@ -231,20 +241,9 @@ class _BinaryPainter extends CustomPainter {
         canvas.drawLine(d * (s * 0.3), d * (s * 0.38), _ray);
       }
     } else {
-      final disc = Path()
-        ..addOval(Rect.fromCircle(center: Offset.zero, radius: s * 0.3));
-      final bite = Path()
-        ..addOval(
-          Rect.fromCircle(
-            center: Offset(s * 0.13, -s * 0.08),
-            radius: s * 0.26,
-          ),
-        );
       _fill.color = _moonColor.withValues(alpha: a);
-      canvas.drawPath(
-        Path.combine(PathOperation.difference, disc, bite),
-        _fill,
-      );
+      canvas.scale(s);
+      canvas.drawPath(_moon, _fill);
     }
     canvas.restore();
   }

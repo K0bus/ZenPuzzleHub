@@ -13,6 +13,11 @@ DateTime today() {
   return DateTime(now.year, now.month, now.day);
 }
 
+/// La veille de [date], sans se tromper les jours de changement d'heure
+/// (où une journée ne dure pas 24 h).
+DateTime dayBefore(DateTime date) =>
+    DateTime(date.year, date.month, date.day - 1);
+
 int _dateNumber(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
 
 /// Graine du défi du jour : identique pour tous les joueurs à une date donnée.

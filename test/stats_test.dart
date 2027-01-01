@@ -259,4 +259,51 @@ void main() {
       expect(back.stats.game(GameKind.sudoku).wins, 5);
     });
   });
+
+  test('record par mode et grilles par jour', () async {
+    final c = await container();
+    final p = c.read(progressProvider.notifier);
+    WinReward play(String variant, int seconds) => p.recordWin(
+      GameSession.free(GameKind.sudoku, Difficulty.easy, variant),
+      Duration(seconds: seconds),
+      perfect: true,
+    );
+    expect(play('classic9', 300).record, isFalse);
+    // Un autre mode pose son propre temps : rien n'est battu.
+    expect(play('mini6', 60).record, isFalse);
+    expect(play('classic9', 300).record, isFalse);
+    expect(play('classic9', 250).record, isTrue);
+
+    final s = Stats.fromJson(
+      jsonDecode(jsonEncode(c.read(statsProvider).toJson()))
+          as Map<String, dynamic>,
+    );
+    final g = s.game(GameKind.sudoku);
+    expect(g.modeBest['classic9|easy'], 250);
+    expect(g.modeBest['mini6|easy'], 60);
+    expect(g.best['easy'], 60);
+    expect(g.average, 228);
+    expect(s.winsOn(today()), 4);
+    expect(s.winsOn(dayBefore(today())), 0);
+  });
+
+  test('une victoire s’ajoute à un jour connu seulement comme joué', () async {
+    // Stats écrites par la version précédente, sans compteur par jour.
+    final c = await container({
+      StatsController.key: jsonEncode({
+        'v': 1,
+        'days': [dayNumber(today())],
+      }),
+    });
+    addTearDown(c.dispose);
+    expect(c.read(statsProvider).winsOn(today()), 1);
+    c
+        .read(progressProvider.notifier)
+        .recordWin(
+          GameSession.free(GameKind.kings, Difficulty.easy, 'standard'),
+          const Duration(seconds: 40),
+          perfect: true,
+        );
+    expect(c.read(statsProvider).winsOn(today()), 2);
+  });
 }

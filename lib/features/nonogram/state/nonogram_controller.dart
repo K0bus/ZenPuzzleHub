@@ -23,6 +23,62 @@ class NonogramController extends GameController {
   bool get canUndo => _history.isNotEmpty;
   NonoMark get tapMark => crossMode ? NonoMark.crossed : NonoMark.filled;
 
+  @override
+  int get fingerprint =>
+      gridHash([size, for (final s in puzzle.solution) s ? 1 : 0]);
+
+  @override
+  Map<String, dynamic> saveState() {
+    // Un trait pas encore terminé n'est pas gardé.
+    final kept = List.of(marks);
+    for (final (cell, prev) in (_stroke ?? const []).reversed) {
+      kept[cell] = prev;
+    }
+    return {
+      'marks': kept.map((m) => m.index).join(),
+      'undo': [
+        for (final s in _history)
+          [
+            for (final (cell, prev) in s) ...[cell, prev.index],
+          ],
+      ],
+      // Le mode seul, sans rien de joué, ne mérite pas une sauvegarde.
+      if (crossMode && _history.isNotEmpty) 'cross': true,
+    };
+  }
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final saved = [
+      for (final ch in (json['marks'] as String).split(''))
+        NonoMark.values[int.parse(ch)],
+    ];
+    if (saved.length != marks.length) throw const FormatException('marques');
+    final strokes = <List<(int, NonoMark)>>[
+      for (final s in json['undo'] as List)
+        [
+          for (var i = 0; i < (s as List).length; i += 2)
+            (s[i] as int, NonoMark.values[s[i + 1] as int]),
+        ],
+    ];
+    // Tout annuler doit ramener à la grille vide.
+    final check = List.of(saved);
+    for (final s in strokes.reversed) {
+      for (final (cell, prev) in s.reversed) {
+        check[cell] = prev;
+      }
+    }
+    if (check.any((m) => m != NonoMark.none)) {
+      throw const FormatException('historique');
+    }
+    final cross = json['cross'] as bool? ?? false;
+    marks.setAll(0, saved);
+    _history
+      ..clear()
+      ..addAll(strokes);
+    crossMode = cross;
+  }
+
   void toggleMode() {
     crossMode = !crossMode;
     Haptics.tick();
@@ -72,6 +128,10 @@ class NonogramController extends GameController {
   }
 
   void undo() {
+    // Un trait encore en cours (second doigt) se termine ici.
+    final s = _stroke;
+    _stroke = null;
+    if (s != null && s.isNotEmpty) _history.add(s);
     if (isOver || _history.isEmpty) return;
     for (final (cell, prev) in _history.removeLast().reversed) {
       marks[cell] = prev;

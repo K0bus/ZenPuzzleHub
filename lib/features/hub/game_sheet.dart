@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/engine/difficulty.dart';
 import '../../core/engine/game_session.dart';
+import '../../core/engine/saved_games.dart';
 import '../../core/progress/game_kind.dart';
 import '../../core/progress/progress.dart';
+import '../../core/seed/fr_dates.dart';
 import '../../core/storage/prefs_store.dart';
 import '../../core/tutorial/tutorial_screen.dart';
 import '../../core/widgets/game_art.dart';
@@ -65,9 +67,15 @@ class _GameSheetState extends ConsumerState<GameSheet> {
     );
   }
 
+  void _resume(SavedGame game) {
+    final nav = Navigator.of(context)..pop();
+    openGame(nav.context, game.session);
+  }
+
   @override
   Widget build(BuildContext context) {
     final kind = widget.kind;
+    final saved = savedFreeGame(ref.watch(savedGamesProvider), kind);
     final stats = ref.watch(progressProvider).stats(kind);
     final level = stats.level.level;
     final theme = Theme.of(context);
@@ -212,6 +220,15 @@ class _GameSheetState extends ConsumerState<GameSheet> {
                   : Icons.play_arrow_rounded,
               onTap: locked ? null : _play,
             ),
+            if (saved != null) ...[
+              const SizedBox(height: 10),
+              SecondaryButton(
+                label:
+                    'Reprendre · ${saved.session.shortSubtitle} · '
+                    '${clockTime(saved.elapsed.inSeconds)}',
+                onTap: () => _resume(saved),
+              ),
+            ],
           ],
         ),
       ),

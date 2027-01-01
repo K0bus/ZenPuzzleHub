@@ -33,7 +33,8 @@ class _NumberSumGame extends StatefulWidget {
 }
 
 class _NumberSumGameState extends State<_NumberSumGame> {
-  late final NumberSumController _c = NumberSumController(widget.puzzle);
+  late final NumberSumController _c = NumberSumController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {

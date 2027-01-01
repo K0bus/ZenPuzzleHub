@@ -27,7 +27,11 @@ class ZenCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final card = AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      // Sans couleur imposée, la carte suit le thème, déjà animé : une seconde
+      // animation la ferait courir après lui, texte clair sur fond clair.
+      duration: color == null && borderColor == null
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       padding: padding,
       decoration: BoxDecoration(
         color: color ?? scheme.surfaceContainer,
@@ -216,7 +220,10 @@ class ZenBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return ClipRRect(
       borderRadius: BorderRadius.circular(height),
+      // Toute la largeur offerte : sinon le fond suivrait le remplissage, et
+      // la barre paraîtrait toujours pleine.
       child: SizedBox(
+        width: double.infinity,
         height: height,
         child: Stack(
           children: [
@@ -404,11 +411,14 @@ class ZenHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall,
+                // Un titre long rétrécit plutôt que d'être coupé.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    style: theme.textTheme.headlineSmall,
+                  ),
                 ),
                 if (subtitle != null)
                   Text(

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/engine/game_session.dart';
+import '../../core/engine/saved_games.dart';
 import '../../core/progress/challenges.dart';
 import '../../core/progress/progress.dart';
 import '../../core/seed/daily_seed.dart';
@@ -42,6 +43,7 @@ class _ChallengesScreenState extends ConsumerState<ChallengesScreen> {
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(progressProvider);
+    final saves = ref.watch(savedGamesProvider);
     final theme = Theme.of(context);
     final day = today();
     final list = challengesFor(progress, _period, day);
@@ -85,6 +87,10 @@ class _ChallengesScreenState extends ConsumerState<ChallengesScreen> {
                     delay: Duration(milliseconds: 30 * i),
                     child: _ChallengeCard(
                       challenge: list[i],
+                      started:
+                          _period == ChallengePeriod.day &&
+                          list[i].kind != null &&
+                          savedDailyGame(saves, list[i].kind!, day) != null,
                       onTap: list[i].kind == null
                           ? null
                           : () => _open(list[i], day),
@@ -101,9 +107,16 @@ class _ChallengesScreenState extends ConsumerState<ChallengesScreen> {
 }
 
 class _ChallengeCard extends StatelessWidget {
-  const _ChallengeCard({required this.challenge, this.onTap});
+  const _ChallengeCard({
+    required this.challenge,
+    this.started = false,
+    this.onTap,
+  });
 
   final Challenge challenge;
+
+  /// Une partie de ce défi est en cours.
+  final bool started;
   final VoidCallback? onTap;
 
   @override
@@ -129,7 +142,9 @@ class _ChallengeCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   alignment: Alignment.center,
-                  child: const Pebble(size: 32),
+                  child: c.icon == null
+                      ? const Pebble(size: 32)
+                      : Icon(c.icon, size: 32, color: scheme.primary),
                 )
               : GameArt(kind: c.kind!, size: 64),
           const SizedBox(width: 14),
@@ -160,11 +175,13 @@ class _ChallengeCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        c.subtitle,
+                        started ? 'En cours · à reprendre' : c.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: started
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                     ),

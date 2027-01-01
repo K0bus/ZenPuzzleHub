@@ -13,6 +13,15 @@ class _Fake extends GameController {
   @override
   Hint computeHint() => const Hint('Un indice');
 
+  @override
+  int get fingerprint => 0;
+
+  @override
+  Map<String, dynamic> saveState() => const {};
+
+  @override
+  void restoreState(Map<String, dynamic> json) {}
+
   void speak(String t) {
     say(t);
     notifyListeners();

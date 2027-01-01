@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -17,6 +18,7 @@ class PipesBoardPainter extends CustomPainter {
     required this.fx,
     required this.flow,
     required this.scheme,
+    this.onTapCell,
   }) : super(repaint: Listenable.merge([c, fx.clock]));
 
   /// Masques, indice et étapes : relus à chaque image.
@@ -26,6 +28,9 @@ class PipesBoardPainter extends CustomPainter {
   final PipesEffects fx;
   final PipesFlowModel flow;
   final ColorScheme scheme;
+
+  /// Action du lecteur d'écran sur une tuile.
+  final ValueChanged<int>? onTapCell;
 
   int get size => c.size;
   int get sourceRow => c.puzzle.sourceRow;
@@ -80,12 +85,14 @@ class PipesBoardPainter extends CustomPainter {
     }
   }
 
-  /// Quart de tour animé : le tuyau arrive depuis 90° en arrière.
+  /// Quart de tour animé : le tuyau arrive depuis 90° en arrière (en avant
+  /// pour une annulation).
   void _rotate(Canvas canvas, int i) {
     final k = fx.clock.phase(fx.turnAt[i], pipesTurnSeconds);
     if (k >= 1) return;
     canvas.translate(_center.dx, _center.dy);
-    canvas.rotate(-math.pi / 2 * (1 - Curves.easeOutCubic.transform(k)));
+    final from = fx.turnBack[i] ? math.pi / 2 : -math.pi / 2;
+    canvas.rotate(from * (1 - Curves.easeOutCubic.transform(k)));
     canvas.translate(-_center.dx, -_center.dy);
   }
 
@@ -301,6 +308,48 @@ class PipesBoardPainter extends CustomPainter {
       Paint()..color = Color.lerp(ZenColors.amber, _liquid(total), f)!,
     );
   }
+
+  /// Ce que le lecteur d'écran annonce pour la tuile [i].
+  @visibleForTesting
+  static String label(PipesController c, int i) {
+    final n = c.size, mask = c.masks[i];
+    const names = ['haut', 'droite', 'bas', 'gauche'];
+    final open = [
+      for (var k = 0; k < 4; k++)
+        if (mask & Dir.all[k] != 0) names[k],
+    ];
+    return [
+      'Ligne ${i ~/ n + 1}, colonne ${i % n + 1}',
+      'ouvert ${open.join(', ')}',
+      if (i == c.puzzle.sourceCell) 'source à gauche',
+      if (i == c.puzzle.sinkCell) 'arrivée à droite',
+      if (c.puzzle.checkpoints.contains(i)) 'étape obligatoire',
+      if (c.wet.contains(i)) 'en eau',
+      if (c.hint?.cells.contains(i) ?? false) 'indice',
+    ].join(', ');
+  }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (box) {
+    final n = size, cs = box.width / (n + 1);
+    return [
+      for (var i = 0; i < n * n; i++)
+        CustomPainterSemantics(
+          key: ValueKey(i),
+          rect: Rect.fromLTWH(cs / 2 + (i % n) * cs, (i ~/ n) * cs, cs, cs),
+          properties: SemanticsProperties(
+            label: label(c, i),
+            button: true,
+            textDirection: TextDirection.ltr,
+            onTap: onTapCell == null ? null : () => onTapCell!(i),
+          ),
+        ),
+    ];
+  };
+
+  /// Le plateau est reconstruit à chaque coup : les libellés suivent.
+  @override
+  bool shouldRebuildSemantics(PipesBoardPainter old) => true;
 
   @override
   bool shouldRepaint(PipesBoardPainter old) =>

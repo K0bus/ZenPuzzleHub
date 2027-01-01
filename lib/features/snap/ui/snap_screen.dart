@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
@@ -37,7 +38,8 @@ class _SnapGame extends StatefulWidget {
 }
 
 class _SnapGameState extends State<_SnapGame> {
-  late final SnapController _c = SnapController(widget.puzzle);
+  late final SnapController _c = SnapController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -60,7 +62,7 @@ class _SnapGameState extends State<_SnapGame> {
       GameAction(
         icon: Icons.undo_rounded,
         label: 'Annuler',
-        onTap: _c.trail.length > 1 ? _c.undo : null,
+        onTap: _c.canUndo ? _c.undo : null,
       ),
     ],
   );
@@ -78,8 +80,9 @@ class _Board extends StatefulWidget {
 class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   final SnapTrailAnim _anim = SnapTrailAnim();
   late final EffectsClock _clock = EffectsClock(this)
-    ..continuous = () => c.trail.length > 1 || !_anim.settled || c.hint != null;
+    ..continuous = () => _anim.active || c.hint != null;
   late final SnapEffects _fx = SnapEffects(_clock);
+  late final _NumberLabels _labels = _NumberLabels(c.puzzle.lastNumber);
 
   /// Date (horloge maîtresse) du dernier pas de l'animation du trait.
   double _last = 0;
@@ -116,6 +119,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     if (!_clock.isAnimating) _last = _clock.now;
     if (!_won && c.status == GameStatus.won) {
       _won = true;
+      _anim.rest();
       // La vague part quand le dernier pas est (presque) arrivé.
       final at = _clock.after(0.2);
       _fx.wonAt = at;
@@ -136,6 +140,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     _clock.removeListener(_step);
     _clock.dispose();
     _anim.dispose();
+    _labels.dispose();
     super.dispose();
   }
 
@@ -145,33 +150,48 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     child: LayoutBuilder(
       builder: (context, box) {
         final cs = box.maxWidth / c.size;
-        int? cellAt(Offset p) {
+        int? cellAt(Offset p, {double dead = 0}) {
           final col = (p.dx / cs).floor(), r = (p.dy / cs).floor();
           if (col < 0 || r < 0 || col >= c.size || r >= c.size) return null;
           // Zone morte près des bords : évite les sauts en diagonale.
           final local = Offset(p.dx - col * cs, p.dy - r * cs);
-          if (local.dx < cs * 0.12 ||
-              local.dx > cs * 0.88 ||
-              local.dy < cs * 0.12 ||
-              local.dy > cs * 0.88) {
+          if (local.dx < cs * dead ||
+              local.dx > cs * (1 - dead) ||
+              local.dy < cs * dead ||
+              local.dy > cs * (1 - dead)) {
             return null;
           }
           return r * c.size + col;
         }
 
         return GestureDetector(
+          // Le trait part de la case touchée, pas d'après le seuil.
+          dragStartBehavior: DragStartBehavior.down,
           onPanStart: (d) {
             final cell = cellAt(d.localPosition);
             if (cell != null) c.start(cell);
           },
           onPanUpdate: (d) {
-            final cell = cellAt(d.localPosition);
-            if (cell != null) c.moveTo(cell);
+            // On parcourt tout le segment pour ne sauter aucune case quand
+            // le doigt va vite. `delta` ne relie jamais deux doigts.
+            final to = d.localPosition, from = to - d.delta;
+            final steps = ((to - from).distance / (cs / 8)).ceil().clamp(
+              1,
+              200,
+            );
+            for (var k = 1; k <= steps; k++) {
+              final cell = cellAt(
+                Offset.lerp(from, to, k / steps)!,
+                dead: 0.12,
+              );
+              if (cell != null) c.moveTo(cell);
+            }
           },
           onPanEnd: (_) => c.end(),
           onTapUp: (d) {
             final cell = cellAt(d.localPosition);
             if (cell != null) c.start(cell);
+            c.end();
           },
           child: RepaintBoundary(
             child: CustomPaint(
@@ -181,6 +201,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
                 _anim,
                 _clock,
                 _fx,
+                _labels,
                 Theme.of(context).colorScheme,
               ),
             ),
@@ -191,14 +212,54 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   );
 }
 
+/// Numéros mis en page une seule fois par taille de case.
+class _NumberLabels {
+  _NumberLabels(this.count);
+
+  final int count;
+  List<TextPainter> _painters = const [];
+  double _cell = 0;
+
+  /// Numéro [number] (à partir de 1) pour des cases de côté [cell].
+  TextPainter of(int number, double cell) {
+    if (cell != _cell) {
+      dispose();
+      _cell = cell;
+      _painters = [
+        for (var k = 1; k <= count; k++)
+          TextPainter(
+            text: TextSpan(
+              text: '$k',
+              style: TextStyle(
+                color: ZenColors.ink,
+                fontSize: cell * 0.28,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout(),
+      ];
+    }
+    return _painters[number - 1];
+  }
+
+  void dispose() {
+    for (final p in _painters) {
+      p.dispose();
+    }
+    _painters = const [];
+  }
+}
+
 class _SnapPainter extends CustomPainter {
-  _SnapPainter(this.c, this.anim, this.clock, this.fx, this.scheme)
+  _SnapPainter(this.c, this.anim, this.clock, this.fx, this.labels, this.scheme)
     : super(repaint: Listenable.merge([c, anim, clock]));
 
   final SnapController c;
   final SnapTrailAnim anim;
   final EffectsClock clock;
   final SnapEffects fx;
+  final _NumberLabels labels;
   final ColorScheme scheme;
 
   @override
@@ -245,9 +306,9 @@ class _SnapPainter extends CustomPainter {
           final b = Offset.lerp(pts[i], pts[i + 1], (j + 1) / sub)!;
           final pos = i + (j + 0.5) / sub;
           final t = len <= 0 ? 0.0 : (pos / len).clamp(0.0, 1.0);
-          final flow = anim.reduced
+          final flow = anim.energy == 0
               ? 0.0
-              : SnapTrailAnim.pulse(anim.flow, pos, len) * 0.55;
+              : SnapTrailAnim.pulse(anim.flow, pos, len) * 0.55 * anim.energy;
           final win = wave < 1
               ? SnapTrailAnim.pulse(wave, pos, len) * 0.9
               : 0.0;
@@ -260,9 +321,8 @@ class _SnapPainter extends CustomPainter {
         }
       }
       // Pointe qui respire.
-      final breath = anim.reduced
-          ? 0.5
-          : 0.5 + 0.5 * math.sin(anim.flow * 2 * math.pi * 2);
+      final breath =
+          0.5 + 0.5 * anim.energy * math.sin(anim.flow * 2 * math.pi * 2);
       canvas.drawCircle(
         pts.last,
         cs * (0.2 + 0.03 * breath),
@@ -273,17 +333,7 @@ class _SnapPainter extends CustomPainter {
     for (final MapEntry(key: cell, value: number) in c.puzzle.numbers.entries) {
       final o = center(cell);
       canvas.drawCircle(o, cs * 0.3, Paint()..color = const Color(0xFFEDEDEF));
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '$number',
-          style: TextStyle(
-            color: ZenColors.ink,
-            fontSize: cs * 0.28,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final tp = labels.of(number, cs);
       tp.paint(canvas, o - Offset(tp.width / 2, tp.height / 2));
     }
   }

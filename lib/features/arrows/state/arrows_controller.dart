@@ -17,6 +17,8 @@ class ArrowsController extends GameController {
 
   /// Flèche présente sur chaque case (-1 : vide).
   final List<int> occupied;
+
+  /// Flèches sorties, dans l'ordre.
   final Set<int> removed = {};
 
   /// Flèche qui vient d'être bloquée (pour l'animation de refus).
@@ -29,6 +31,41 @@ class ArrowsController extends GameController {
 
   bool isFree(Arrow a) => ArrowsEngine.isClear(size, occupied, a.head, a.dir);
 
+  @override
+  int get fingerprint => gridHash([
+    size,
+    puzzle.relief ? 1 : 0,
+    ...puzzle.heights,
+    for (final a in puzzle.arrows) ...[a.dir, a.cells.length, ...a.cells],
+  ]);
+
+  @override
+  Map<String, dynamic> saveState() => {'removed': removed.toList()};
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final out = List<int>.from(json['removed'] as List);
+    if (out.length >= puzzle.arrows.length) {
+      throw const FormatException('partie déjà finie');
+    }
+    // On rejoue les sorties : chacune devait avoir la voie libre.
+    final grid = List<int>.of(occupied);
+    for (final id in out) {
+      final a = puzzle.arrows[id];
+      if (grid[a.head] != id ||
+          !ArrowsEngine.isClear(size, grid, a.head, a.dir)) {
+        throw const FormatException('sortie impossible');
+      }
+      for (final c in a.cells) {
+        grid[c] = -1;
+      }
+    }
+    occupied.setAll(0, grid);
+    removed
+      ..clear()
+      ..addAll(out);
+  }
+
   /// Renvoie vrai si la flèche est sortie.
   bool tapCell(int cell) {
     if (isOver) return false;
@@ -37,8 +74,9 @@ class ArrowsController extends GameController {
     final a = arrow(id);
     if (!isFree(a)) {
       blocked = id;
-      Haptics.error();
       loseLife('Une autre flèche bloque celle-ci. Libère d’abord sa route.');
+      // À la dernière vie, l'écran de jeu vibre déjà pour la défaite.
+      if (!isOver) Haptics.error();
       notifyListeners();
       return false;
     }

@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/engine/game_session.dart';
 import '../../core/progress/game_kind.dart';
 import '../../core/progress/progress.dart';
 import '../../core/seed/daily_seed.dart';
 import '../../core/seed/fr_dates.dart';
 import '../../core/widgets/game_art.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/zen_ui.dart';
+import '../hub/game_routes.dart';
 
 /// Historique du défi du jour : un mois à la fois, une case par jour.
 class DailyCalendar extends ConsumerStatefulWidget {
@@ -47,11 +50,10 @@ class _DailyCalendarState extends ConsumerState<DailyCalendar> {
     final offset = DateTime(_month.year, _month.month).weekday - 1;
     final selected = _selected;
     final doneThatDay = selected == null
-        ? const <GameKind>[]
-        : [
-            for (final k in GameKind.ordered)
-              if (progress.isDailyDone(k, selected)) k,
-          ];
+        ? 0
+        : GameKind.ordered
+              .where((k) => progress.isDailyDone(k, selected))
+              .length;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -127,21 +129,29 @@ class _DailyCalendarState extends ConsumerState<DailyCalendar> {
               children: [
                 Text(frenchDate(selected), style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
-                if (doneThatDay.isEmpty)
-                  Text(
-                    'Pas de défi ce jour-là. Ce n\'est pas grave.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final k in doneThatDay) GameArt(kind: k, size: 40),
-                    ],
+                Text(
+                  doneThatDay == total
+                      ? 'Tous les défis sont terminés.'
+                      : '$doneThatDay / $total terminés. Touche un jeu pour '
+                            'faire son défi, sans limite de date.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final k in GameKind.ordered)
+                      _DayGame(
+                        kind: k,
+                        done: progress.isDailyDone(k, selected),
+                        onPlay: () =>
+                            openGame(context, GameSession.daily(k, selected)),
+                      ),
+                  ],
+                ),
               ],
             ),
           )
@@ -179,7 +189,10 @@ class _DailyCalendarState extends ConsumerState<DailyCalendar> {
     final isSel = _selected == date;
     return Padding(
       padding: const EdgeInsets.all(3),
-      child: GestureDetector(
+      child: Pressable(
+        semanticLabel: future
+            ? '$day'
+            : '$day, $count défi${count > 1 ? 's' : ''} sur $total',
         onTap: future ? null : () => setState(() => _selected = date),
         child: AspectRatio(
           aspectRatio: 1,
@@ -199,6 +212,7 @@ class _DailyCalendarState extends ConsumerState<DailyCalendar> {
             alignment: Alignment.center,
             child: Text(
               '$day',
+              semanticsLabel: '',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: future
                     ? scheme.onSurfaceVariant.withValues(alpha: 0.4)
@@ -212,4 +226,32 @@ class _DailyCalendarState extends ConsumerState<DailyCalendar> {
       ),
     );
   }
+}
+
+/// Le défi d'un jeu pour un jour donné : plein s'il est terminé, sinon en
+/// retrait et jouable.
+class _DayGame extends StatelessWidget {
+  const _DayGame({
+    required this.kind,
+    required this.done,
+    required this.onPlay,
+  });
+
+  final GameKind kind;
+  final bool done;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: kind.title,
+    excludeFromSemantics: true,
+    child: Pressable(
+      semanticLabel: '${kind.title}, ${done ? 'terminé' : 'à faire'}',
+      onTap: done ? null : onPlay,
+      child: Opacity(
+        opacity: done ? 1 : 0.38,
+        child: GameArt(kind: kind, size: 48),
+      ),
+    ),
+  );
 }
