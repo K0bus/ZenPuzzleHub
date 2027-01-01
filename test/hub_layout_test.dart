@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zen_puzzle_hub/core/progress/game_kind.dart';
 import 'package:zen_puzzle_hub/core/storage/prefs_store.dart';
 import 'package:zen_puzzle_hub/core/theme/app_theme.dart';
 import 'package:zen_puzzle_hub/features/hub/challenges_screen.dart';
+import 'package:zen_puzzle_hub/features/hub/game_sheet.dart';
 import 'package:zen_puzzle_hub/features/hub/hub_screen.dart';
 import 'package:zen_puzzle_hub/features/settings/settings_screen.dart';
 import 'package:zen_puzzle_hub/features/stats/stats_screen.dart';
@@ -17,6 +19,8 @@ void main() {
     'défis': ChallengesScreen(),
     'réglages': SettingsScreen(),
     'statistiques': StatsScreen(),
+    'fiche Flèches': Scaffold(body: GameSheet(kind: GameKind.arrows)),
+    'fiche Mahjong': Scaffold(body: GameSheet(kind: GameKind.mahjong)),
   };
   for (final screen in screens.entries) {
     for (final width in const [320.0, 360.0, 412.0, 800.0]) {
