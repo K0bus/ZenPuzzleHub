@@ -90,6 +90,8 @@ class NonogramController extends GameController {
   /// Débute un trait avec [mark] ; si [first] porte déjà cette marque, le
   /// trait efface au lieu de poser.
   void beginStroke(NonoMark mark, int first) {
+    // Un trait encore en cours (lecteur d'écran) se termine ici.
+    endStroke();
     if (isOver) return;
     _stroke = [];
     _strokeMark = mark;
