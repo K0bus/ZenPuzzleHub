@@ -434,6 +434,7 @@ class ZenHeader extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           if (action != null) ...[action!, const SizedBox(width: 10)],
           PebblePill(key: pillKey, count: pebbles),
         ],

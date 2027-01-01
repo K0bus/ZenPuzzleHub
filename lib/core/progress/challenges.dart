@@ -174,7 +174,7 @@ List<Challenge> challengesFor(
           Challenge(
             id: '$key:${kind.name}',
             title: kind.title,
-            subtitle: 'Défi du jour · même grille pour tous',
+            subtitle: 'Même grille pour tous',
             kind: kind,
             current: p.isDailyDone(kind, date) ? 1 : 0,
             target: 1,
