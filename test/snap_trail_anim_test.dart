@@ -56,4 +56,35 @@ void main() {
     final p = SnapTrailAnim.pulse(0.5, 3, 6);
     expect(p, inInclusiveRange(0, 1));
   });
+
+  test('le flux coule après un coup puis s’éteint', () {
+    final a = SnapTrailAnim()..sync([0, 1, 2]);
+    void run(double seconds) {
+      for (var t = 0.0; t < seconds; t += 0.016) {
+        a.step(0.016);
+      }
+    }
+
+    run(1);
+    expect(a.energy, 1);
+    run(1.2);
+    expect(a.energy, inExclusiveRange(0, 1));
+    run(1);
+    expect(a.energy, 0);
+    expect(a.active, isFalse);
+    // Même trait (indice, message) : rien ne repart ; un nouveau pas, si.
+    a.sync([0, 1, 2]);
+    expect(a.active, isFalse);
+    a.sync([0, 1, 2, 3]);
+    expect(a.active, isTrue);
+    a.rest();
+    run(1);
+    expect(a.active, isFalse);
+  });
+
+  test('reprise : trait affiché d’emblée, sans flux', () {
+    final a = SnapTrailAnim()..sync([0, 1, 2], instant: true);
+    expect(a.shown, 2);
+    expect(a.active, isFalse);
+  });
 }
