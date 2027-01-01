@@ -114,16 +114,24 @@ class GameSession {
     if (hasTwist) kind.twist(twist).label,
   ].join(' · ');
 
+  /// « Défi du jour », ou « Défi du 31/12 » pour un jour rattrapé.
+  String get _dailyLabel {
+    final d = date;
+    return d == null || dateKey(d) == dateKey(today())
+        ? 'Défi du jour'
+        : 'Défi du ${d.day}/${d.month.toString().padLeft(2, '0')}';
+  }
+
   /// « Équilibré · Plan 2D », ou « Défi du jour · Calme ».
   String get subtitle => [
-    if (type == SessionType.daily) 'Défi du jour',
+    if (type == SessionType.daily) _dailyLabel,
     difficulty.label,
     if (modeLabel.isNotEmpty) modeLabel,
   ].join(' · ');
 
   /// Le même, sans le mode (quand il est affiché à part).
   String get shortSubtitle => [
-    if (type == SessionType.daily) 'Défi du jour',
+    if (type == SessionType.daily) _dailyLabel,
     difficulty.label,
   ].join(' · ');
 
