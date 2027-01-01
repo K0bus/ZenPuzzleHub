@@ -280,9 +280,7 @@ class HubScreen extends ConsumerWidget {
                   // Assez haute pour son contenu, même étroite ou avec un
                   // texte agrandi.
                   mainAxisExtent: math.max(
-                    (width - 40 + 16) /
-                            ((width - 40 + 16) / 256).ceil() /
-                            1.25 -
+                    (width - 40 + 16) / ((width - 40) / 256).ceil() / 1.25 -
                         16 / 1.25,
                     _GameCard.minHeight(context),
                   ),
@@ -452,9 +450,12 @@ class _GameCard extends StatelessWidget {
 
   /// Vignette, titre, barre et marges.
   static double minHeight(BuildContext context) {
-    final title = Theme.of(context).textTheme.titleLarge!;
-    final line = MediaQuery.textScalerOf(context).scale(title.fontSize!);
-    return 118 + line * (title.height ?? 1.3);
+    final text = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle s) => scaler.scale(s.fontSize!) * (s.height ?? 1.3);
+    // Un très grand « Niv. » dépasse sous la vignette.
+    final extra = math.max(0.0, 14 + line(text.titleSmall!) - 56);
+    return 118 + extra + line(text.titleLarge!);
   }
 
   @override
