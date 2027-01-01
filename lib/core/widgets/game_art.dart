@@ -461,6 +461,40 @@ class _ArtPainter extends CustomPainter {
             );
           }
         }
+      case GameKind.parcels:
+        // Un petit jardin de 4×4 cases, découpé en quatre parcelles.
+        const plots = [
+          (0, 0, 2, 3, 2, '6'),
+          (0, 3, 3, 1, 6, '3'),
+          (2, 0, 2, 2, 7, '4'),
+          (2, 2, 2, 1, 1, '2'),
+        ];
+        final cell = s * 0.155, left = s * 0.5 - cell * 2;
+        for (final (r, c, h, w, tint, label) in plots) {
+          final rect = Rect.fromLTWH(
+            left + c * cell,
+            left + r * cell,
+            w * cell,
+            h * cell,
+          ).deflate(s * 0.012);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(rect, Radius.circular(s * 0.04)),
+            Paint()..color = ZenColors.regions[tint],
+          );
+          _text(canvas, label, rect.center, s * 0.13, ZenColors.ink);
+        }
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              left + 3 * cell,
+              left + 3 * cell,
+              cell,
+              cell,
+            ).deflate(s * 0.012),
+            Radius.circular(s * 0.04),
+          ),
+          Paint()..color = const Color(0xFF2C2C33),
+        );
       case GameKind.sudoku:
         final inner = Rect.fromLTWH(s * 0.2, s * 0.2, s * 0.6, s * 0.6);
         final thin = Paint()
