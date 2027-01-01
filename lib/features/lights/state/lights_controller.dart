@@ -22,6 +22,30 @@ class LightsController extends GameController {
   bool get canUndo => history.isNotEmpty && !isOver;
   int get litCount => lit.where((l) => l).length;
 
+  @override
+  int get fingerprint =>
+      gridHash([size, puzzle.minMoves, for (final l in puzzle.lit) l ? 1 : 0]);
+
+  /// Les touches suffisent : rejouées depuis la grille de départ, elles
+  /// redonnent l'état des cases.
+  @override
+  Map<String, dynamic> saveState() => {'moves': List.of(history)};
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final moves = List<int>.from(json['moves'] as List);
+    if (moves.any((m) => m < 0 || m >= lit.length)) {
+      throw const FormatException('touches');
+    }
+    lit.setAll(0, puzzle.lit);
+    history.clear();
+    for (final cell in moves) {
+      _apply(cell);
+      history.add(cell);
+    }
+    lastPressed = null;
+  }
+
   void _apply(int cell) {
     for (final i in LightsEngine.affected(size, cell)) {
       lit[i] = !lit[i];
@@ -36,8 +60,7 @@ class LightsController extends GameController {
     hint = null;
     message = null;
     if (litCount == 0) {
-      win();
-      Haptics.success();
+      win(); // GameScaffold vibre à la victoire.
     } else {
       Haptics.tap();
     }
