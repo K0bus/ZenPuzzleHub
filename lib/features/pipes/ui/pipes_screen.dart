@@ -39,7 +39,8 @@ class _PipesGame extends StatefulWidget {
 }
 
 class _PipesGameState extends State<_PipesGame> {
-  late final PipesController _c = PipesController(widget.puzzle);
+  late final PipesController _c = PipesController(widget.puzzle)
+    ..resume(widget.session.saved);
 
   @override
   void dispose() {
@@ -71,15 +72,17 @@ class _PipesGameState extends State<_PipesGame> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Flexible(
-                child: Text(
-                  'Étapes ${steps.where(_c.wet.contains).length} / ${steps.length}',
-                  style: muted,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              if (steps.isNotEmpty) ...[
+                Flexible(
+                  child: Text(
+                    'Étapes ${steps.where(_c.wet.contains).length} / ${steps.length}',
+                    style: muted,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ],
               Flexible(
                 child: Text(
                   reached ? 'Arrivée atteinte' : 'Arrivée à atteindre',
@@ -94,6 +97,13 @@ class _PipesGameState extends State<_PipesGame> {
       );
     },
     help: "Touche une tuile pour la tourner : relie la source à l'arrivée",
+    actions: () => [
+      GameAction(
+        icon: Icons.undo_rounded,
+        label: 'Annuler',
+        onTap: _c.canUndo ? _c.undo : null,
+      ),
+    ],
     board: ListenableBuilder(
       listenable: _c,
       builder: (context, _) => _Board(c: _c),
@@ -121,7 +131,9 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     sourceCell: widget.c.puzzle.sourceCell,
     sinkCell: widget.c.puzzle.sinkCell,
   );
-  late final List<int> _seenTaps = List.of(widget.c.taps);
+
+  /// Quarts de tour déjà animés (copiés dès l'ouverture, pas au premier coup).
+  late final List<int> _seenTaps;
 
   /// Date (horloge maîtresse) du dernier pas d'écoulement.
   double _last = 0;
@@ -136,6 +148,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _seenTaps = List.of(_c.taps);
     _c.addListener(_onGame);
     _clock.addListener(_step);
     _syncTarget();
@@ -174,6 +187,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
     if (!_clock.isAnimating) _last = _clock.now;
     for (var i = 0; i < _seenTaps.length; i++) {
       if (_seenTaps[i] != _c.taps[i]) {
+        _fx.turnBack[i] = _c.taps[i] < _seenTaps[i];
         _seenTaps[i] = _c.taps[i];
         if (on) {
           _fx.turnAt[i] = _clock.now;
@@ -227,6 +241,8 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
           final cs = box.maxWidth / (n + 1);
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
+            // Le lecteur d'écran passe par les tuiles du peintre.
+            excludeFromSemantics: true,
             onTapDown: (d) => _tap(d.localPosition, cs),
             child: RepaintBoundary(
               child: CustomPaint(
@@ -236,6 +252,7 @@ class _BoardState extends State<_Board> with SingleTickerProviderStateMixin {
                   fx: _fx,
                   flow: _flow,
                   scheme: scheme,
+                  onTapCell: _c.rotate,
                 ),
               ),
             ),

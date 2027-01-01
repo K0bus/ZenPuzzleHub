@@ -42,6 +42,39 @@ class FloodController extends GameController {
   bool get canUndo => !isOver && history.isNotEmpty;
   int get currentColor => cells[0];
 
+  @override
+  int get fingerprint =>
+      gridHash([size, puzzle.colors, puzzle.budget, ...puzzle.cells]);
+
+  /// La suite des couleurs jouées suffit : la rejouer redonne la grille et
+  /// l'historique d'annulation.
+  @override
+  Map<String, dynamic> saveState() => {
+    'moves': [for (final step in history) step.color],
+  };
+
+  @override
+  void restoreState(Map<String, dynamic> json) {
+    final played = List<int>.from(json['moves'] as List);
+    final grid = List<int>.of(puzzle.cells);
+    final steps = <FloodStep>[];
+    for (final color in played) {
+      if (color < 0 || color >= puzzle.colors || color == grid[0]) {
+        throw const FormatException('coup impossible');
+      }
+      steps.add(FloodStep(List<int>.of(grid), color));
+      FloodEngine.flood(grid, size, color);
+      if (steps.length >= puzzle.budget || FloodEngine.isUniform(grid)) {
+        throw const FormatException('partie déjà finie');
+      }
+    }
+    cells.setAll(0, grid);
+    history
+      ..clear()
+      ..addAll(steps);
+    _recount();
+  }
+
   void _recount() {
     region = FloodEngine.region(cells, size).toSet();
     regionSize = region.length;
