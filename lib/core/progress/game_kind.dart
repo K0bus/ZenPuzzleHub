@@ -247,6 +247,16 @@ enum GameKind {
     winMessage: 'L’image se dévoile. Respire.',
     loseMessage: 'On respire et on reprend ?',
     color: Color(0xFFD98BB0),
+  ),
+  parcels(
+    title: 'Parcelles',
+    tagline: 'Un jardin découpé, tout en douceur',
+    rules:
+        'Découpe le jardin en rectangles : chacun contient un seul nombre, '
+        'égal à sa surface. Aucune case ne reste seule.',
+    winMessage: 'Chaque parcelle a trouvé sa place. Respire.',
+    loseMessage: 'On respire et on reprend ?',
+    color: Color(0xFFB88A66),
   );
 
   const GameKind({
@@ -290,6 +300,7 @@ enum GameKind {
     hashi,
     colorSort,
     nonogram,
+    parcels,
   ];
 
   GameVariant twist(String id) =>
