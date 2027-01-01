@@ -407,11 +407,14 @@ class ZenHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall,
+                // Un titre long rétrécit plutôt que d'être coupé.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    style: theme.textTheme.headlineSmall,
+                  ),
                 ),
                 if (subtitle != null)
                   Text(
