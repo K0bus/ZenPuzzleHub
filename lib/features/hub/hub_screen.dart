@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/engine/game_session.dart';
+import '../../core/engine/saved_games.dart';
 import '../../core/progress/challenges.dart';
 import '../../core/progress/game_kind.dart';
 import '../../core/progress/progress.dart';
@@ -14,6 +16,7 @@ import '../../core/widgets/zen_ui.dart';
 import '../stats/stats_screen.dart';
 import 'challenges_screen.dart';
 import '../settings/settings_screen.dart';
+import 'game_routes.dart';
 import 'game_sheet.dart';
 
 class HubScreen extends ConsumerWidget {
@@ -23,6 +26,7 @@ class HubScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
     final streak = ref.watch(statsProvider).streakAt(today()).current;
+    final resumable = _latestSave(ref.watch(savedGamesProvider));
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final day = today();
@@ -79,6 +83,10 @@ class HubScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 28),
+                  if (resumable != null) ...[
+                    reveal(_ResumeCard(game: resumable)),
+                    const SizedBox(height: 16),
+                  ],
                   reveal(
                     ZenCard(
                       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
@@ -287,6 +295,68 @@ class HubScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// La partie en cours la plus récente. Un défi d'un jour passé n'est pas mis
+/// en avant : il reste accessible depuis le calendrier.
+SavedGame? _latestSave(Map<String, SavedGame> games) {
+  SavedGame? latest;
+  for (final g in games.values) {
+    final daily = g.session.type == SessionType.daily;
+    if (daily && g.session.date != today()) continue;
+    if (latest == null || g.savedAt > latest.savedAt) latest = g;
+  }
+  return latest;
+}
+
+/// Raccourci vers la dernière partie laissée en cours.
+class _ResumeCard extends StatelessWidget {
+  const _ResumeCard({required this.game});
+
+  final SavedGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final session = game.session;
+    return ZenCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      borderColor: scheme.primary.withValues(alpha: 0.5),
+      onTap: () => openGame(context, session),
+      child: Row(
+        children: [
+          GameArt(kind: session.kind, size: 56),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Reprendre ${session.kind.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${session.subtitle} · '
+                  '${clockTime(game.elapsed.inSeconds)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Icon(Icons.play_arrow_rounded, color: scheme.primary, size: 30),
+        ],
       ),
     );
   }

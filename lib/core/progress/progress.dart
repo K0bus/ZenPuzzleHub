@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../engine/game_session.dart';
+import '../engine/saved_games.dart';
 import '../seed/daily_seed.dart';
 import '../storage/prefs_store.dart';
 import 'challenges.dart';
@@ -262,6 +263,7 @@ class ProgressController extends Notifier<Progress> {
     state = const Progress();
     ref.read(prefsStoreProvider).remove(_key);
     ref.read(statsProvider.notifier).reset();
+    ref.read(savedGamesProvider.notifier).clear();
   }
 
   void _save(Progress next) {

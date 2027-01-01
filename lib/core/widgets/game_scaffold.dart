@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/hub/game_routes.dart';
 import '../engine/game_controller.dart';
 import '../engine/game_session.dart';
+import '../engine/saved_games.dart';
 import '../feedback/feedback_service.dart';
 import '../progress/progress.dart';
 import '../progress/stats.dart';
@@ -94,7 +96,8 @@ class GameScaffold extends ConsumerStatefulWidget {
   ConsumerState<GameScaffold> createState() => _GameScaffoldState();
 }
 
-class _GameScaffoldState extends ConsumerState<GameScaffold> {
+class _GameScaffoldState extends ConsumerState<GameScaffold>
+    with WidgetsBindingObserver {
   /// Hauteur réservée au message (deux lignes de texte et ses marges).
   static const _bannerSlot = 84.0;
 
@@ -110,14 +113,63 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
   /// Galets gagnés mais pas encore arrivés dans la pilule.
   int _pendingGain = 0;
 
+  /// État à l'ouverture : une grille où rien n'a été joué n'est pas gardée.
+  late final String _untouched;
+
+  bool _foreground = true;
+
   @override
   void initState() {
     super.initState();
+    _untouched = _stateOf(widget.controller);
     widget.controller.addListener(_onChange);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncClock();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _syncClock();
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _save();
+    }
+  }
+
+  /// Le chrono ne compte que le temps passé devant le plateau : ni
+  /// l'arrière-plan, ni un écran posé par-dessus (tutoriel).
+  void _syncClock() {
+    final visible = ModalRoute.isCurrentOf(context) ?? true;
+    if (_foreground && visible) {
+      widget.controller.resumeClock();
+    } else {
+      widget.controller.pauseClock();
+    }
+  }
+
+  static String _stateOf(GameController c) => jsonEncode(c.snapshot()['state']);
+
+  /// Garde la partie en cours, pour la reprendre plus tard.
+  void _save() {
+    final c = widget.controller;
+    if (c.isOver || (!c.resumed && _stateOf(c) == _untouched)) return;
+    ref.read(savedGamesProvider.notifier).save(widget.session, c.snapshot());
+  }
+
+  void _restart() {
+    ref.read(savedGamesProvider.notifier).discard(widget.session);
+    replaceGame(context, widget.session.withSave(null));
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _endTimer?.cancel();
     _badgeTimer?.cancel();
     widget.controller.removeListener(_onChange);
@@ -129,6 +181,9 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
     if (c.status == _lastStatus) return;
     _lastStatus = c.status;
     _endVisible = true;
+    if (c.isOver) {
+      ref.read(savedGamesProvider.notifier).discard(widget.session);
+    }
     if (c.status == GameStatus.won) {
       Haptics.success();
       _reward = ref
@@ -205,7 +260,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
     final progress = ref.watch(progressProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return ListenableBuilder(
+    final page = ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
         final c = widget.controller;
@@ -242,7 +297,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
             ToolButton(
               icon: Icons.refresh_rounded,
               label: 'Recommencer',
-              onTap: () => replaceGame(context, widget.session),
+              onTap: _restart,
             ),
         ];
         final helpLine = widget.help == null
@@ -433,8 +488,7 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
                                 onLand: _onPebblesLanded,
                                 onNext: () =>
                                     replaceGame(context, widget.session.next()),
-                                onRetry: () =>
-                                    replaceGame(context, widget.session),
+                                onRetry: _restart,
                                 onHome: () => Navigator.of(context).pop(),
                               ),
                               // La pilule reste nette au-dessus du voile pour
@@ -451,6 +505,12 @@ class _GameScaffoldState extends ConsumerState<GameScaffold> {
           ],
         );
       },
+    );
+    return PopScope<Object?>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _save();
+      },
+      child: page,
     );
   }
 }

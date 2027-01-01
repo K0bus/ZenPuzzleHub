@@ -15,7 +15,33 @@ class GameSession {
     required this.variant,
     this.twist = 'none',
     this.date,
+    this.saved,
   });
+
+  /// Relit [toJson] ; `null` si la session est illisible (jeu retiré…).
+  static GameSession? fromJson(
+    Map<String, dynamic> json, {
+    Map<String, dynamic>? saved,
+  }) {
+    final kind = GameKind.byName(json['kind'] as String? ?? '');
+    final date = DateTime.tryParse(json['date'] as String? ?? '');
+    final seed = json['seed'];
+    final daily = json['type'] == SessionType.daily.name;
+    if (kind == null || seed is! int || (daily && date == null)) return null;
+    return GameSession(
+      kind: kind,
+      type: daily ? SessionType.daily : SessionType.free,
+      difficulty: Difficulty.values.firstWhere(
+        (d) => d.name == json['difficulty'],
+        orElse: () => Difficulty.medium,
+      ),
+      seed: seed,
+      variant: json['variant'] as String? ?? kind.variants.first.id,
+      twist: json['twist'] as String? ?? 'none',
+      date: date,
+      saved: saved,
+    );
+  }
 
   factory GameSession.free(
     GameKind kind,
@@ -55,6 +81,31 @@ class GameSession {
   final String twist;
   final DateTime? date;
 
+  /// Partie à reprendre (voir `GameController.resume`), sinon `null`.
+  final Map<String, dynamic>? saved;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind.name,
+    'type': type.name,
+    'difficulty': difficulty.name,
+    'seed': seed,
+    'variant': variant,
+    'twist': twist,
+    if (date != null) 'date': dateKey(date!),
+  };
+
+  /// La même grille avec la partie [saved] à reprendre, ou depuis le début.
+  GameSession withSave(Map<String, dynamic>? saved) => GameSession(
+    kind: kind,
+    type: type,
+    difficulty: difficulty,
+    seed: seed,
+    variant: variant,
+    twist: twist,
+    date: date,
+    saved: saved,
+  );
+
   bool get hasTwist => twist != 'none';
 
   /// « Croix · Tapis roulants ».
@@ -84,6 +135,6 @@ class GameSession {
       variant,
       twist: twist,
     ),
-    SessionType.daily => this,
+    SessionType.daily => withSave(null),
   };
 }
