@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_controller.dart';
@@ -36,7 +37,8 @@ class _ArrowsGame extends StatefulWidget {
 
 class _ArrowsGameState extends State<_ArrowsGame>
     with SingleTickerProviderStateMixin {
-  late final ArrowsController _c = ArrowsController(widget.puzzle);
+  late final ArrowsController _c = ArrowsController(widget.puzzle)
+    ..resume(widget.session.saved);
   late final EffectsClock _clock = EffectsClock(this)
     ..continuous = () => _c.hint != null;
   late final ArrowsEffects _fx = ArrowsEffects(_clock, widget.puzzle.size);
@@ -97,18 +99,25 @@ class _ArrowsGameState extends State<_ArrowsGame>
       builder: (context, box) {
         final view = ArrowsView(widget.puzzle, box.biggest);
         return GestureDetector(
+          // Le lecteur d'écran passe par les cases du peintre.
+          excludeFromSemantics: true,
           onTapUp: (d) {
             final cell = view.cellAt(d.localPosition, _c.occupied);
             if (cell != null) _tap(cell);
           },
           child: RepaintBoundary(
-            child: CustomPaint(
-              size: view.size,
-              painter: _ArrowsPainter(
-                view: view,
-                c: _c,
-                fx: _fx,
-                dot: Theme.of(context).colorScheme.outline,
+            // Reconstruit à chaque coup pour les libellés d'accessibilité.
+            child: ListenableBuilder(
+              listenable: _c,
+              builder: (context, _) => CustomPaint(
+                size: view.size,
+                painter: _ArrowsPainter(
+                  view: view,
+                  c: _c,
+                  fx: _fx,
+                  dot: Theme.of(context).colorScheme.outline,
+                  onTapCell: _tap,
+                ),
               ),
             ),
           ),
@@ -124,12 +133,16 @@ class _ArrowsPainter extends CustomPainter {
     required this.c,
     required this.fx,
     required this.dot,
+    required this.onTapCell,
   }) : super(repaint: Listenable.merge([c, fx.clock]));
 
   final ArrowsView view;
   final ArrowsController c;
   final ArrowsEffects fx;
   final Color dot;
+
+  /// Action du lecteur d'écran sur une case.
+  final ValueChanged<int> onTapCell;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -149,6 +162,49 @@ class _ArrowsPainter extends CustomPainter {
   }
 
   @override
+  SemanticsBuilderCallback get semanticsBuilder => (_) {
+    final side = view.cell;
+    return [
+      for (var i = 0; i < c.occupied.length; i++)
+        if (c.puzzle.heights[i] > 0)
+          CustomPainterSemantics(
+            key: ValueKey(i),
+            rect: Rect.fromCenter(
+              center: view.center(i),
+              width: side,
+              height: side,
+            ),
+            properties: SemanticsProperties(
+              label: arrowCellLabel(c, i),
+              button: c.occupied[i] != -1,
+              textDirection: TextDirection.ltr,
+              onTap: c.occupied[i] == -1 ? null : () => onTapCell(i),
+            ),
+          ),
+    ];
+  };
+
+  @override
+  bool shouldRebuildSemantics(_ArrowsPainter old) => true;
+
+  @override
   bool shouldRepaint(_ArrowsPainter old) =>
       old.view != view || old.dot != dot || old.fx != fx;
+}
+
+/// Ce que le lecteur d'écran annonce pour la case [i].
+@visibleForTesting
+String arrowCellLabel(ArrowsController c, int i) {
+  const ways = ['le haut', 'la droite', 'le bas', 'la gauche'];
+  final n = c.size, id = c.occupied[i];
+  final place = 'Ligne ${i ~/ n + 1}, colonne ${i % n + 1}';
+  if (id == -1) return '$place, vide';
+  final a = c.arrow(id);
+  return [
+    place,
+    a.head == i ? 'pointe de flèche' : 'corps de flèche',
+    'vers ${ways[a.dir]}',
+    if (c.blocked == id) 'bloquée',
+    if (c.hint?.cells.contains(i) ?? false) 'indice',
+  ].join(', ');
 }
