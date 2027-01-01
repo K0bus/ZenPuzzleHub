@@ -100,6 +100,29 @@ void main() {
     await expectScreenResumes(tester, session, stored(played()));
   });
 
+  testWidgets('l’indice se voit par-dessus une case remplie à tort', (
+    tester,
+  ) async {
+    final c = await openGame(tester, session) as NonogramController;
+    final ring = paints
+      ..something(
+        (method, args) =>
+            method == #drawRRect &&
+            (args[1] as Paint).style == PaintingStyle.stroke,
+      );
+    final board = find.descendant(
+      of: find.byKey(const ValueKey('nonogram-board')),
+      matching: find.byType(CustomPaint),
+    );
+    c.tap(c.puzzle.solution.indexOf(false));
+    await tester.pump(const Duration(seconds: 1));
+    expect(board.first, isNot(ring));
+    c.showHint();
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.hint!.cells, [c.puzzle.solution.indexOf(false)]);
+    expect(board.first, ring);
+  });
+
   testWidgets('un seul doigt trace ; un geste annulé ne marque rien', (
     tester,
   ) async {
