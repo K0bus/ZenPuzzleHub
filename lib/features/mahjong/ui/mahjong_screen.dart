@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_session.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../../../core/widgets/game_scaffold.dart';
 import '../../../core/widgets/puzzle_loader.dart';
@@ -168,6 +170,8 @@ class _Board extends StatelessWidget {
       final slots = fx.slots;
       final geo = _Geometry(slots, box.biggest);
       return GestureDetector(
+        // Chaque tuile a sa propre action (semanticsBuilder du peintre).
+        excludeFromSemantics: true,
         onTapUp: (d) {
           int? top;
           for (final i in fx.order.reversed) {
@@ -182,9 +186,14 @@ class _Board extends StatelessWidget {
           if (top != null) c.tap(top);
         },
         child: RepaintBoundary(
-          child: CustomPaint(
-            size: geo.size,
-            painter: _MahjongPainter(c, geo, fx, clock),
+          // Un nouveau peintre à chaque coup, pour que les libellés
+          // d'accessibilité suivent l'état.
+          child: ListenableBuilder(
+            listenable: c,
+            builder: (context, _) => CustomPaint(
+              size: geo.size,
+              painter: _MahjongPainter(c, geo, fx, clock),
+            ),
           ),
         ),
       );
@@ -194,12 +203,17 @@ class _Board extends StatelessWidget {
 
 class _MahjongPainter extends CustomPainter {
   _MahjongPainter(this.c, this.geo, this.fx, this.clock)
-    : super(repaint: Listenable.merge([c, clock]));
+    : _spoken = [...c.present, ...c.faces, c.selected, c.released, c.hint],
+      super(repaint: Listenable.merge([c, clock]));
 
   final MahjongController c;
   final _Geometry geo;
   final MahjongEffects fx;
   final EffectsClock clock;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<Object?> _spoken;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -375,6 +389,40 @@ class _MahjongPainter extends CustomPainter {
     }
     if (opacity < 1) canvas.restore();
   }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final slots = fx.slots;
+    final hinted = c.hint?.cells ?? const <int>[];
+    // Les tuiles se posent à la demi-case près : « ligne 2,5 ».
+    String at(int half) => '${half ~/ 2 + 1}${half.isOdd ? ',5' : ''}';
+    return [
+      // Dans l'ordre du dessin : la tuile du dessus reçoit le toucher.
+      for (final i in fx.order)
+        if (c.present[i])
+          boardNode(
+            geo.rect(slots[i]),
+            [
+              tileFaceName(c.faces[i]),
+              c.isFree(i) ? 'libre' : 'bloquée',
+              if (c.beltOf[i] case final toRight?)
+                'tapis vers la ${toRight ? 'droite' : 'gauche'}',
+              'ligne ${at(slots[i].y - geo.minY)}',
+              'colonne ${at(slots[i].x - geo.minX)}',
+              if (geo.maxZ > 0) 'étage ${slots[i].z + 1}',
+              if (hinted.contains(i)) 'indice',
+            ].join(', '),
+            selected: c.selected == i,
+            onTap: () => c.tap(i),
+          ),
+    ];
+  };
+
+  @override
+  bool shouldRebuildSemantics(_MahjongPainter old) =>
+      old.c != c ||
+      old.geo.size != geo.size ||
+      !listEquals(old._spoken, _spoken);
 
   @override
   bool shouldRepaint(_MahjongPainter old) =>

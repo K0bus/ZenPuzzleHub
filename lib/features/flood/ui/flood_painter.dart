@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/game_controller.dart';
+import '../../../core/widgets/board_semantics.dart';
 import '../../../core/widgets/effects_clock.dart';
 import '../state/flood_controller.dart';
 
@@ -88,7 +90,8 @@ class FloodBoardPainter extends CustomPainter {
     required this.shapes,
     required this.anchor,
     required Listenable repaint,
-  }) : super(repaint: repaint);
+  }) : _spoken = [...c.cells],
+       super(repaint: repaint);
 
   final FloodController c;
   final EffectsClock clock;
@@ -97,6 +100,10 @@ class FloodBoardPainter extends CustomPainter {
 
   /// Couleur du repère d'angle et du contour de la zone.
   final Color anchor;
+
+  /// État lu par le lecteur d'écran : les libellés ne sont refaits que s'il
+  /// change, jamais pendant une animation.
+  final List<int> _spoken;
 
   /// Secondes écoulées depuis le dernier changement de la grille (très grand
   /// sans effet ou en mode réduit : tout est dans l'état final).
@@ -208,6 +215,27 @@ class FloodBoardPainter extends CustomPainter {
         ..color = anchor,
     );
   }
+
+  /// Les cases sont seulement lues : on joue avec la palette.
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (box) {
+    final n = c.size;
+    final cs = box.width / n;
+    return [
+      for (var i = 0; i < n * n; i++)
+        boardNode(
+          Rect.fromLTWH(i % n * cs, i ~/ n * cs, cs, cs),
+          cellLabel(i, n, [
+            floodNames[c.cells[i]],
+            if (c.region.contains(i)) 'dans la zone',
+          ]),
+        ),
+    ];
+  };
+
+  @override
+  bool shouldRebuildSemantics(FloodBoardPainter oldDelegate) =>
+      oldDelegate.c != c || !listEquals(oldDelegate._spoken, _spoken);
 
   @override
   bool shouldRepaint(FloodBoardPainter old) => true;

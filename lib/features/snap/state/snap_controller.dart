@@ -80,6 +80,23 @@ class SnapController extends GameController {
     return v == null || v == _lastNumber + 1;
   }
 
+  /// Un appui sur [cell] a-t-il un effet : reprendre le trait à cette case, le
+  /// commencer, ou l'avancer d'un pas ?
+  bool canTouch(int cell) =>
+      trail.contains(cell) ||
+      puzzle.numbers[cell] == 1 ||
+      trail.isNotEmpty && _canEnter(cell);
+
+  /// Équivalent d'un glissé d'une seule case, pour jouer sans tracer.
+  void touch(int cell) {
+    if (trail.contains(cell) || puzzle.numbers[cell] == 1) {
+      start(cell);
+    } else {
+      moveTo(cell);
+    }
+    end();
+  }
+
   /// Début d'un geste : sur le 1 on repart de zéro, sur le trait on reprend
   /// depuis cette case.
   void start(int cell) {
